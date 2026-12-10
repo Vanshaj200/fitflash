@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { recommendTop3Outfits } from '../recommender';
+import { createFallbackWeather, deriveSeasonFromWeather } from '../weather';
+import { buildSampleWardrobe } from '../sampleWardrobe';
+import { classifyRgb, scoreColorHarmony } from '../color';
+import { summarizeTelemetryByGeneration } from '../telemetry';
+import type { TelemetryEvent } from '../../types';
+
+describe('FitFlash Core Engine', () => {
+  it('returns strictly at most 3 recommendations in milliseconds', () => {
+    const garments = buildSampleWardrobe();
+    const weather = createFallbackWeather('winter');
+    const result = recommendTop3Outfits({
+      garments,
+      weather,
+      occasion: 'work',
+      vibe: 'sharp',
+      styleProfile: 'menswear',
+    });
+
+    expect(result.recommendations.length).toBeLessThanOrEqual(3);
+    expect(result.recommendations.length).toBeGreaterThan(0);
+    expect(result.computeLatencyMs).toBeLessThan(50);
+
+    // Winter menswear top pick should include outerwear
+    const topPick = result.recommendations[0];
+    expect(topPick.items.some((i) => i.layer === 'outerwear')).toBe(true);
+  });
+
+  it('supports womenswear one-piece and layered outfits', () => {
+    const garments = buildSampleWardrobe();
+    const weather = createFallbackWeather('summer');
+    const result = recommendTop3Outfits({
+      garments,
+      weather,
+      occasion: 'date',
+      vibe: 'any',
+      styleProfile: 'womenswear',
+    });
+
+    expect(result.recommendations).toHaveLength(3);
+    const hasOnePiece = result.recommendations.some((rec) =>
+      rec.items.some((i) => i.layer === 'one_piece')
+    );
+    expect(hasOnePiece).toBe(true);
+    // Summer outfits should avoid heavy outerwear
+    expect(result.recommendations[0].items.some((i) => i.layer === 'outerwear')).toBe(false);
+  });
+
+  it('prioritizes water-resistant gear in rainy weather', () => {
+    const garments = buildSampleWardrobe();
+    const weather = createFallbackWeather('rainy');
+    const result = recommendTop3Outfits({
+      garments,
+      weather,
+      occasion: 'casual',
+      vibe: 'any',
+      styleProfile: 'menswear',
+    });
+
+    expect(result.recommendations[0].items.some((i) => i.waterResistant)).toBe(true);
+  });
+
+  it('maps weather metrics into the 4 seasons accurately', () => {
+    expect(deriveSeasonFromWeather(6, 0, 1)).toBe('winter');
+    expect(deriveSeasonFromWeather(32, 0, 0)).toBe('summer');
+    expect(deriveSeasonFromWeather(20, 2.5, 63)).toBe('rainy');
+    expect(deriveSeasonFromWeather(20, 0, 1)).toBe('spring');
+  });
+
+  it('classifies RGB colors and scores harmonious outfits higher', () => {
+    expect(classifyRgb(245, 245, 245).colorFamily).toBe('white');
+    expect(classifyRgb(25, 42, 85).colorFamily).toBe('navy');
+    expect(scoreColorHarmony(['navy', 'white', 'beige'])).toBeGreaterThan(
+      scoreColorHarmony(['red', 'yellow', 'purple', 'green'])
+    );
+  });
+
+  it('boosts garments matching free-text preference keywords', () => {
+    const garments = buildSampleWardrobe();
+    const weather = createFallbackWeather('spring');
+    const result = recommendTop3Outfits({
+      garments,
+      weather,
+      occasion: 'casual',
+      vibe: 'any',
+      styleProfile: 'unisex',
+      preferenceText: 'olive rain',
+    });
+
+    expect(result.recommendations[0].items.some((i) => i.colorFamily === 'green')).toBe(true);
+  });
+
+  it('aggregates generational telemetry across age brackets', () => {
+    const events: TelemetryEvent[] = [
+      {
+        id: '1',
+        type: 'item_cataloged',
+        timestamp: Date.now(),
+        synced: false,
+        payload: { age_bracket: '0-17', material: 'fleece', color_family: 'black' },
+      },
+      {
+        id: '2',
+        type: 'outfit_chosen',
+        timestamp: Date.now(),
+        synced: false,
+        payload: {
+          age_bracket: '18-24',
+          items: [
+            { material: 'denim', color_family: 'navy' },
+            { material: 'cotton', color_family: 'white' },
+          ],
+        },
+      },
+    ];
+    const summary = summarizeTelemetryByGeneration(events);
+    expect(summary.totalEvents).toBe(2);
+    expect(summary.byAgeBracket['0-17'].topMaterials).toContain('fleece');
+    expect(summary.byAgeBracket['18-24'].topMaterials).toContain('denim');
+  });
+});
