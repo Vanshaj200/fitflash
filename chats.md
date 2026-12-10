@@ -75,3 +75,44 @@
 ## Turn 6 — Persist Plan & Chat Log, Start Building
 **User:**
 - Requested saving the full plan in `instructions-and-plan.md`, keeping all conversation history in `chats.md`, and starting to build the app.
+
+## Turn 7 — Single-Folder Auto Execution & GitHub Readiness
+**User:**
+- Confirmed auto-mode execution in one single folder (`wardrobe-app`) and preparing for GitHub upload.
+
+## Turn 8 — Live App UI Feedback (Upload Visibility & Admin-Only Telemetry)
+**User:**
+- Asked where the upload button is in the live app—needs an immediately obvious photo upload button from the main screen.
+- Directed removing `Latest anonymized payload queued` logs and `Generational Trend Queue` from the user-facing UI because users don't want to see that—that data is strictly for the admin only.
+
+**Assistant Changes:**
+- Added global **+ Upload** buttons directly in both the sticky top header and the center bottom navigation bar so photo upload works in one tap from anywhere.
+- Removed the `Insights` tab, generational queue table, and payload JSON logs from the user-facing UI.
+
+## Turn 9 — Warm Non-Techy UI, Subtle Corner Weather & Admin Email (`vanshaj@outlook.in`)
+**User:**
+- Designated `vanshaj@outlook.in` as the admin email ID to access the telemetry database, trends, and logs through a dedicated Admin Dashboard option.
+- Requested not showing a prominent weather block to users—only a subtle corner weather icon at **50–60% visibility**.
+- Disliked the dark/blue techy theme; requested a warmer, simpler, non-techy UI so children, everyday users, and older adults can easily click and use it.
+
+**Assistant Changes:**
+- Redesigned the app with a warm daylight palette (`#FAF8F5` background, crisp white cards, warm terracotta `#D95D39` accents, plain-English labels, and zero latency/technical jargon).
+- Moved weather to a minimal **55%-opacity** icon in the top-right corner of the outfit prompt card (still syncing weather silently in the background).
+- Added the `vanshaj@outlook.in`-gated **Admin Dashboard** modal (Trends, Event Logs, CSV/JSON export) plus `GET /events` admin support in `worker/telemetry-worker.ts`.
+
+## Turn 10 — Google Photos Sync & One-Time Permission
+**User:**
+- Wants users to connect Google Photos with a one-time permission on first landing so they don't have to upload hundreds/thousands of clothes manually.
+
+**Assistant Note & Implementation:**
+- Google permanently deprecated full-library `photoslibrary.readonly` on March 31, 2025; third-party apps now use the **Google Photos Picker API** (`photospicker.mediaitems.readonly`).
+- Implemented `src/lib/googlePhotos.ts` (Google Identity Services OAuth + Picker session + batch import into the on-device tagger) and added **Connect Google Photos** in onboarding and **Photos** in the Closet bar (`VITE_GOOGLE_CLIENT_ID` required when deploying).
+
+## Turn 11 — Optional Header Google Photos Icon & Background Face-Filtered Sync
+**User:**
+- Asked to keep Google Photos as an **optional** feature with an easily visible icon in the header bar/nav bar.
+- Wants syncing to run in the background and filter photos using facial recognition so only the user's own photos / main clothes get synced.
+
+**Assistant Changes:**
+- Placed the optional Google Photos icon button in the sticky top header bar next to `+ Add Clothes` (and wired `GooglePhotosModal` with a local-only reference selfie option).
+- Added `src/lib/faceFilter.ts` (`FaceDetector` + luma patch similarity) and `runBackgroundGoogleSync` in `src/App.tsx` to filter and tag imported clothes asynchronously without blocking the UI.

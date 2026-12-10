@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Shirt, BarChart3, Zap } from 'lucide-react';
+import { Sparkles, Shirt, Plus, Lock, Images, Loader2 } from 'lucide-react';
 import type {
   Garment,
   Occasion,
@@ -19,25 +19,43 @@ import {
   saveGarmentsBatch,
   savePreferences,
 } from './lib/db';
-import { createFallbackWeather, geocodeCity, fetchOpenMeteoWeather, getWeatherFast } from './lib/weather';
+import { createFallbackWeather, getWeatherFast } from './lib/weather';
 import { buildSampleWardrobe } from './lib/sampleWardrobe';
 import { processAndTagPhoto, taggerService, type ModelStatus } from './lib/tagger';
+import { isGooglePhotosConfigured, pickClothesFromGooglePhotos } from './lib/googlePhotos';
+import { matchesUserFaceOrFallback } from './lib/faceFilter';
 import { trackGarmentCataloged, trackOutfitChosen } from './lib/telemetry';
 import { AllowOnDeviceBanner } from './components/AllowOnDeviceBanner';
 import { StylistView } from './components/StylistView';
 import { ClosetView } from './components/ClosetView';
-import { InsightsView } from './components/InsightsView';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { GooglePhotosModal, type SyncStatus } from './components/GooglePhotosModal';
 
-type Tab = 'today' | 'closet' | 'insights';
+type Tab = 'today' | 'closet';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+async function compressSelfieToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 240 / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return canvas.toDataURL('image/webp', 0.8);
+}
+
 export function App() {
-  const bootStartRef = useRef(performance.now());
-  const [bootMs, setBootMs] = useState(0);
+  const globalUploadRef = useRef<HTMLInputElement>(null);
+
   const [tab, setTab] = useState<Tab>('today');
   const [garments, setGarments] = useState<Garment[]>([]);
   const [prefs, setPrefs] = useState<UserPreferences>(createDefaultPreferences);
@@ -45,8 +63,21 @@ export function App() {
   const [modelStatus, setModelStatus] = useState<ModelStatus>({ state: 'idle', progress: 0 });
   const [events, setEvents] = useState<TelemetryEvent[]>([]);
   const [isTagging, setIsTagging] = useState(false);
-  const [lastTagMs, setLastTagMs] = useState<number | null>(null);
   const [deferredInstall, setDeferredInstall] = useState<BeforeInstallPromptEvent | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [showPhotosModal, setShowPhotosModal] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({
+    running: false,
+    processed: 0,
+    total: 0,
+    imported: 0,
+    skipped: 0,
+    message: 'Idle',
+  });
+  const [showAdminModal, setShowAdminModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('admin') === '1';
+  });
 
   useEffect(() => {
     const unsub = taggerService.subscribe(setModelStatus);
@@ -67,14 +98,12 @@ export function App() {
       setGarments(loadedGarments);
       setPrefs(loadedPrefs);
       setEvents(loadedEvents);
-      setBootMs(Math.max(1, Math.round(performance.now() - bootStartRef.current)));
+      setSetupOpen(!loadedPrefs.modelAllowed);
 
-      // Silently warm up cached model in worker if previously allowed
       if (loadedPrefs.modelAllowed) {
         taggerService.initModel();
       }
 
-      // Fast stale-while-revalidate weather lookup
       const w = await getWeatherFast(loadedPrefs.cityQuery, (fresh) => {
         setWeather(fresh);
       });
@@ -107,20 +136,7 @@ export function App() {
       await deferredInstall.userChoice;
       setDeferredInstall(null);
     }
-  };
-
-  const handleRefreshWeather = async () => {
-    const fresh = await getWeatherFast(prefs.cityQuery, setWeather);
-    setWeather(fresh);
-  };
-
-  const handleSetCity = async (city: string) => {
-    handleUpdatePrefs({ cityQuery: city });
-    const geo = await geocodeCity(city);
-    if (geo) {
-      const fresh = await fetchOpenMeteoWeather(geo.latitude, geo.longitude, geo.label);
-      setWeather(fresh);
-    }
+    setSetupOpen(false);
   };
 
   const handleOverrideSeason = (season: Season) => {
@@ -138,7 +154,7 @@ export function App() {
     setEvents(await getAllTelemetryEvents());
   };
 
-  const handleUploadFiles = async (files: FileList) => {
+  const handleUploadFiles = async (files: FileList | File[]) => {
     setIsTagging(true);
     try {
       const created: Garment[] = [];
@@ -147,15 +163,116 @@ export function App() {
         await saveGarment(garment);
         created.push(garment);
         trackGarmentCataloged(garment, prefs);
-        if (typeof garment.tagLatencyMs === 'number') {
-          setLastTagMs(garment.tagLatencyMs);
-        }
       }
       setGarments((prev) => [...created.reverse(), ...prev]);
+      setTab('closet');
       setEvents(await getAllTelemetryEvents());
     } finally {
       setIsTagging(false);
     }
+  };
+
+  const runBackgroundGoogleSync = async (files: File[]) => {
+    setSyncStatus({
+      running: true,
+      processed: 0,
+      total: files.length,
+      imported: 0,
+      skipped: 0,
+      message: 'Filtering & tagging in background...',
+    });
+
+    let imported = 0;
+    let skipped = 0;
+    let processed = 0;
+
+    for (const file of files) {
+      const faceCheck = await matchesUserFaceOrFallback(file, prefs.faceReferenceDataUrl);
+      if (!faceCheck.accepted) {
+        skipped++;
+        processed++;
+        setSyncStatus({
+          running: true,
+          processed,
+          total: files.length,
+          imported,
+          skipped,
+          message: 'Scanning photos in background...',
+        });
+        continue;
+      }
+
+      const garment = await processAndTagPhoto(file, prefs.styleProfile);
+      await saveGarment(garment);
+      trackGarmentCataloged(garment, prefs);
+      imported++;
+      processed++;
+      setGarments((prev) => [garment, ...prev]);
+
+      setSyncStatus({
+        running: true,
+        processed,
+        total: files.length,
+        imported,
+        skipped,
+        message: 'Scanning photos in background...',
+      });
+      // Yield back to browser frame so scrolling/tapping stays instant
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    setEvents(await getAllTelemetryEvents());
+    setSyncStatus({
+      running: false,
+      processed,
+      total: files.length,
+      imported,
+      skipped,
+      message: 'Background sync complete',
+    });
+  };
+
+  const handleStartGooglePhotosSync = async () => {
+    if (!isGooglePhotosConfigured()) {
+      setSyncStatus({
+        running: false,
+        processed: 0,
+        total: 0,
+        imported: 0,
+        skipped: 0,
+        message: 'Add VITE_GOOGLE_CLIENT_ID in .env.local to enable Google Photos.',
+      });
+      return;
+    }
+
+    try {
+      setSyncStatus((prev) => ({
+        ...prev,
+        running: true,
+        message: 'Opening Google Photos...',
+      }));
+      const files = await pickClothesFromGooglePhotos((msg) => {
+        setSyncStatus((prev) => ({ ...prev, running: true, message: msg }));
+      });
+      handleUpdatePrefs({ googlePhotosConnected: true });
+      if (files.length === 0) {
+        setSyncStatus((prev) => ({ ...prev, running: false, message: 'No photos selected.' }));
+        return;
+      }
+      // Run face filtering + garment tagging asynchronously in the background
+      void runBackgroundGoogleSync(files);
+    } catch (err) {
+      setSyncStatus((prev) => ({
+        ...prev,
+        running: false,
+        message: err instanceof Error ? err.message : 'Google Photos sync canceled.',
+      }));
+    }
+  };
+
+  const handleSetFaceReference = async (file: File) => {
+    const dataUrl = await compressSelfieToDataUrl(file);
+    handleUpdatePrefs({ faceReferenceDataUrl: dataUrl });
   };
 
   const handleUpdateGarment = async (garment: Garment) => {
@@ -182,24 +299,63 @@ export function App() {
     setEvents(await getAllTelemetryEvents());
   };
 
+  const refreshAdminEvents = async () => {
+    setEvents(await getAllTelemetryEvents());
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 pb-24">
-      {/* Compact Sticky Header */}
-      <header className="sticky top-0 z-30 backdrop-blur-md bg-slate-950/85 border-b border-slate-800/80">
-        <div className="max-w-xl mx-auto px-4 py-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <img src="/icon.svg" alt="FitFlash" className="w-7 h-7 rounded-lg" />
+    <div className="min-h-screen bg-[#FAF8F5] text-stone-900 pb-28">
+      {/* Hidden Global Photo Picker */}
+      <input
+        ref={globalUploadRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void handleUploadFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Friendly Daylight Header with Optional Google Photos Icon + Add Clothes */}
+      <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FAF8F5]/90 border-b border-stone-200/80">
+        <div className="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <img src="/icon.svg" alt="FitFlash" className="w-8 h-8 rounded-xl shadow-xs" />
             <div>
-              <h1 className="text-sm font-bold tracking-tight text-white leading-none">FitFlash</h1>
-              <span className="text-[10px] text-slate-400">Instant AI Wardrobe</span>
+              <h1 className="text-base font-bold tracking-tight text-stone-900 leading-none">
+                FitFlash
+              </h1>
+              <span className="text-[11px] text-stone-500">Your daily outfit helper</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-slate-800 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
-              <Zap className="w-3 h-3" />
-              {bootMs} ms
-            </span>
+            <button
+              onClick={() => setShowPhotosModal(true)}
+              aria-label="Connect Google Photos"
+              title="Optional: Connect Google Photos"
+              className="relative p-2 rounded-full bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 active:scale-95 transition shadow-2xs"
+            >
+              {syncStatus.running ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#D95D39]" />
+              ) : (
+                <Images className="w-4 h-4 text-[#D95D39]" />
+              )}
+              {prefs.googlePhotosConnected && !syncStatus.running && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#FAF8F5]" />
+              )}
+            </button>
+
+            <button
+              onClick={() => globalUploadRef.current?.click()}
+              disabled={isTagging}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#D95D39] hover:bg-[#c54f2d] active:scale-95 disabled:opacity-60 px-4 py-2 text-xs font-bold text-white shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              {isTagging ? 'Saving...' : 'Add Clothes'}
+            </button>
           </div>
         </div>
       </header>
@@ -210,7 +366,10 @@ export function App() {
           prefs={prefs}
           modelStatus={modelStatus}
           canInstallPwa={Boolean(deferredInstall)}
+          isOpen={setupOpen}
+          onToggleOpen={setSetupOpen}
           onAllowAndInstall={handleAllowAndInstall}
+          onConnectGooglePhotos={() => setShowPhotosModal(true)}
           onUpdatePrefs={handleUpdatePrefs}
         />
 
@@ -219,12 +378,9 @@ export function App() {
             garments={garments}
             weather={weather}
             styleProfile={prefs.styleProfile}
-            cityQuery={prefs.cityQuery}
-            onSetCity={handleSetCity}
-            onRefreshWeather={handleRefreshWeather}
             onOverrideSeason={handleOverrideSeason}
             onSelectOutfit={handleSelectOutfit}
-            onGoToCloset={() => setTab('closet')}
+            onOpenUpload={() => globalUploadRef.current?.click()}
             onLoadSample={handleLoadSample}
           />
         )}
@@ -235,54 +391,75 @@ export function App() {
             styleProfile={prefs.styleProfile}
             isTagging={isTagging}
             onUploadFiles={handleUploadFiles}
+            onSyncGooglePhotos={() => setShowPhotosModal(true)}
             onUpdateGarment={handleUpdateGarment}
             onDeleteGarment={handleDeleteGarment}
             onLoadSample={handleLoadSample}
           />
         )}
 
-        {tab === 'insights' && (
-          <InsightsView
-            bootMs={bootMs}
-            lastWeatherMs={weather.fetchLatencyMs}
-            lastTagMs={lastTagMs}
-            events={events}
-            prefs={prefs}
-          />
-        )}
+        {/* Discreet Admin Trigger in Footer (Protected by vanshaj@outlook.in) */}
+        <footer className="pt-4 pb-2 flex justify-center">
+          <button
+            onClick={() => setShowAdminModal(true)}
+            className="inline-flex items-center gap-1 text-[11px] text-stone-400 hover:text-stone-600 transition"
+          >
+            <Lock className="w-3 h-3" />
+            Admin Dashboard
+          </button>
+        </footer>
       </main>
 
-      {/* Thumb-Zone Bottom Navigation */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 safe-bottom">
-        <div className="max-w-xl mx-auto grid grid-cols-3 px-2 pt-1.5">
+      {showPhotosModal && (
+        <GooglePhotosModal
+          googlePhotosConnected={prefs.googlePhotosConnected}
+          faceReferenceDataUrl={prefs.faceReferenceDataUrl}
+          syncStatus={syncStatus}
+          onClose={() => setShowPhotosModal(false)}
+          onSetFaceReference={handleSetFaceReference}
+          onClearFaceReference={() => handleUpdatePrefs({ faceReferenceDataUrl: undefined })}
+          onStartGooglePhotosSync={handleStartGooglePhotosSync}
+        />
+      )}
+
+      {showAdminModal && (
+        <AdminDashboardModal
+          events={events}
+          onClose={() => setShowAdminModal(false)}
+          onRefreshEvents={refreshAdminEvents}
+        />
+      )}
+
+      {/* Friendly Thumb-Zone Bottom Navigation */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 safe-bottom">
+        <div className="max-w-xl mx-auto grid grid-cols-3 items-center px-3 pt-2">
           <button
             onClick={() => setTab('today')}
-            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-xs font-medium transition ${
-              tab === 'today' ? 'text-indigo-400' : 'text-slate-400'
+            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-2xl text-xs font-semibold transition ${
+              tab === 'today' ? 'text-[#D95D39]' : 'text-stone-500'
             }`}
           >
             <Sparkles className="w-5 h-5" />
-            Today
+            Today&apos;s Looks
+          </button>
+
+          <button
+            onClick={() => globalUploadRef.current?.click()}
+            disabled={isTagging}
+            className="mx-auto flex items-center gap-1.5 rounded-full bg-[#D95D39] hover:bg-[#c54f2d] active:scale-95 disabled:opacity-60 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            {isTagging ? 'Saving...' : 'Upload'}
           </button>
 
           <button
             onClick={() => setTab('closet')}
-            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-xs font-medium transition ${
-              tab === 'closet' ? 'text-indigo-400' : 'text-slate-400'
+            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-2xl text-xs font-semibold transition ${
+              tab === 'closet' ? 'text-[#D95D39]' : 'text-stone-500'
             }`}
           >
             <Shirt className="w-5 h-5" />
-            Closet ({garments.length})
-          </button>
-
-          <button
-            onClick={() => setTab('insights')}
-            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-xs font-medium transition ${
-              tab === 'insights' ? 'text-indigo-400' : 'text-slate-400'
-            }`}
-          >
-            <BarChart3 className="w-5 h-5" />
-            Insights
+            My Closet ({garments.length})
           </button>
         </div>
       </nav>

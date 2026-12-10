@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#6366f1"/>
-      <stop offset="100%" stop-color="#06b6d4"/>
+    <linearGradient id="warmGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E06D53"/>
+      <stop offset="100%" stop-color="#C54F2D"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#0f172a"/>
-  <path d="M256 112c-22 0-40 16-40 36 0 11 5 20 14 27l-110 66c-14 8-20 26-12 40l14 24c7 12 22 17 35 12l25-10v101c0 16 13 28 28 28h92c15 0 28-12 28-28V307l25 10c13 5 28 0 35-12l14-24c8-14 2-32-12-40l-110-66c9-7 14-16 14-27 0-20-18-36-40-36z" fill="url(#g)"/>
-  <circle cx="256" cy="148" r="14" fill="#0f172a"/>
+  <rect width="512" height="512" rx="120" fill="#FAF8F5"/>
+  <path d="M256 112c-22 0-40 16-40 36 0 11 5 20 14 27l-110 66c-14 8-20 26-12 40l14 24c7 12 22 17 35 12l25-10v101c0 16 13 28 28 28h92c15 0 28-12 28-28V307l25 10c13 5 28 0 35-12l14-24c8-14 2-32-12-40l-110-66c9-7 14-16 14-27 0-20-18-36-40-36z" fill="url(#warmGrad)"/>
+  <circle cx="256" cy="148" r="14" fill="#FAF8F5"/>
 </svg>

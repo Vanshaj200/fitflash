@@ -10,8 +10,8 @@ Build a **mobile-browser-friendly, installable Progressive Web App (PWA)** that 
 ---
 
 ## 2. Core Functional Requirements
-1. **Wardrobe Upload & AI Recognition:**
-   - Mobile-first photo upload (camera `capture="environment"` + multi-photo gallery picker).
+1. **Wardrobe Upload, Google Photos & AI Recognition:**
+   - Mobile-first photo upload (camera `capture="environment"` + multi-photo gallery picker) plus **Google Photos Picker API** (`src/lib/googlePhotos.ts`, scope `photospicker.mediaitems.readonly`) so users authorize once and batch-import selected outfits without uploading their entire library manually.
    - Client-side Canvas downscaling to lightweight WebP thumbnails (~40–80 KB) before storage.
    - Automatic naming and tagging:
      - **Name** (e.g., *"Navy Cotton Oxford Shirt"*, *"Charcoal Wool Jacket"*)
@@ -55,7 +55,7 @@ Build a **mobile-browser-friendly, installable Progressive Web App (PWA)** that 
 - **Local Storage:** IndexedDB (`idb`) + OPFS/Cache Storage for model weights & telemetry queue
 - **On-Device AI:** Canvas pixel color analyzer + Web Worker ONNX Runtime Web / Transformers.js classifier (with fast local heuristic/WebGPU fallback so the app runs seamlessly on all devices even offline or before model download)
 - **Weather:** Open-Meteo Forecast API (`https://api.open-meteo.com/v1/forecast`) with 15–30 min background stale-while-revalidate cache
-- **Telemetry Backend (included as modular edge/API handler + local inspector):** Lightweight ingestion handler + generational trend aggregation view
+- **Telemetry Backend & Admin Dashboard:** Lightweight ingestion handler (`worker/telemetry-worker.ts`) + `vanshaj@outlook.in`-gated Admin Dashboard (`src/components/AdminDashboardModal.tsx`) for generational trend and log analysis (completely hidden from normal users).
 
 ### Build Milestones
 1. Scaffold Vite + React + TypeScript + Tailwind PWA (`manifest`, icons, Service Worker).

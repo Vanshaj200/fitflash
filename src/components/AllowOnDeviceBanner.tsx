@@ -1,4 +1,4 @@
-import { Download, CheckCircle2, Smartphone, Sparkles, ShieldCheck } from 'lucide-react';
+import { Sparkles, CheckCircle2, Smartphone, SlidersHorizontal, X, Images } from 'lucide-react';
 import type { AgeBracket, StyleProfile, UserPreferences } from '../types';
 import type { ModelStatus } from '../lib/tagger';
 
@@ -6,91 +6,136 @@ interface Props {
   prefs: UserPreferences;
   modelStatus: ModelStatus;
   canInstallPwa: boolean;
+  isOpen: boolean;
+  onToggleOpen: (open: boolean) => void;
   onAllowAndInstall: () => void;
+  onConnectGooglePhotos: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
 }
 
-const AGE_BRACKETS: AgeBracket[] = ['0-17', '18-24', '25-34', '35-44', '45-54', '55+'];
+const AGE_BRACKETS: { id: AgeBracket; label: string }[] = [
+  { id: '0-17', label: 'Under 18' },
+  { id: '18-24', label: '18–24' },
+  { id: '25-34', label: '25–34' },
+  { id: '35-44', label: '35–44' },
+  { id: '45-54', label: '45–54' },
+  { id: '55+', label: '55+' },
+];
+
 const PROFILES: { id: StyleProfile; label: string }[] = [
-  { id: 'menswear', label: 'Menswear' },
-  { id: 'womenswear', label: 'Womenswear' },
-  { id: 'unisex', label: 'All / Unisex' },
+  { id: 'menswear', label: "Men's" },
+  { id: 'womenswear', label: "Women's" },
+  { id: 'unisex', label: 'Everyone' },
 ];
 
 export function AllowOnDeviceBanner({
   prefs,
   modelStatus,
   canInstallPwa,
+  isOpen,
+  onToggleOpen,
   onAllowAndInstall,
+  onConnectGooglePhotos,
   onUpdatePrefs,
 }: Props) {
   const isDownloading = modelStatus.state === 'downloading';
-  const isReady = modelStatus.state === 'ready' || modelStatus.state === 'fallback';
+  const isReady = modelStatus.state === 'ready' || modelStatus.state === 'fallback' || prefs.modelAllowed;
+
+  if (!isOpen) {
+    const profileLabel = PROFILES.find((p) => p.id === prefs.styleProfile)?.label ?? "Men's";
+    const ageLabel = AGE_BRACKETS.find((a) => a.id === prefs.ageBracket)?.label ?? prefs.ageBracket;
+    return (
+      <div className="flex items-center justify-between rounded-2xl bg-white border border-stone-200/90 px-4 py-2.5 shadow-xs">
+        <div className="flex items-center gap-2 text-sm text-stone-700">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>
+            Dressing <strong className="font-semibold text-stone-900">{profileLabel}</strong> · Age{' '}
+            <strong className="font-semibold text-stone-900">{ageLabel}</strong>
+          </span>
+        </div>
+        <button
+          onClick={() => onToggleOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-700 transition"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          Change
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <section className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 p-4 space-y-3 shadow-lg">
+    <section className="rounded-3xl border border-stone-200 bg-white p-5 space-y-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300">
-            <Sparkles className="w-3.5 h-3.5" />
-            On-Device AI &amp; Mobile Web App
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600">
+            <Sparkles className="w-4 h-4" />
+            Quick Setup
           </div>
-          <h2 className="text-sm font-semibold text-slate-100">
-            {isReady
-              ? 'On-Device Engine Ready'
-              : 'One-Tap Allow: Cache Light AI on Your Phone'}
+          <h2 className="text-base font-bold text-stone-900">
+            {isReady ? 'Your Smart Closet Is Ready' : 'Turn On Instant Outfit Helper'}
           </h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-sm text-stone-600 leading-relaxed">
             {isReady
-              ? `Cached locally (${modelStatus.detail ?? 'ready'}). Runs offline with zero server wait.`
-              : 'Tap Allow once to cache the ~20 MB vision model locally and install as a phone app.'}
+              ? 'Saved on your phone so it opens fast and works anytime.'
+              : 'Tap Allow once to save this helper on your phone and pick your style below.'}
           </p>
         </div>
 
-        {!isReady && (
-          <button
-            onClick={onAllowAndInstall}
-            disabled={isDownloading}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-95 disabled:opacity-60 px-3.5 py-2 text-xs font-semibold text-white transition"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {isDownloading ? `${modelStatus.progress}%` : 'Allow'}
-          </button>
-        )}
-
-        {isReady && (
-          <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-300">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Active
-          </span>
-        )}
+        <button
+          onClick={() => onToggleOpen(false)}
+          aria-label="Close setup"
+          className="p-1.5 rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
+      {!isReady && (
+        <button
+          onClick={onAllowAndInstall}
+          disabled={isDownloading}
+          className="w-full rounded-2xl bg-[#D95D39] hover:bg-[#c54f2d] active:scale-[0.99] disabled:opacity-60 py-3.5 px-4 text-sm font-bold text-white shadow-sm transition"
+        >
+          {isDownloading ? `Setting up... ${modelStatus.progress}%` : 'Allow & Save to Phone'}
+        </button>
+      )}
+
+      <button
+        onClick={onConnectGooglePhotos}
+        className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl border py-2.5 px-4 text-xs font-semibold transition ${
+          prefs.googlePhotosConnected
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-stone-50 border-stone-200 text-stone-800 hover:bg-stone-100'
+        }`}
+      >
+        <Images className="w-4 h-4 text-[#D95D39]" />
+        {prefs.googlePhotosConnected
+          ? 'Google Photos Connected · Sync Clothes'
+          : 'Connect Google Photos (One-Time Permission)'}
+      </button>
+
       {isDownloading && (
-        <div className="space-y-1">
-          <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-200"
-              style={{ width: `${Math.max(8, modelStatus.progress)}%` }}
-            />
-          </div>
-          <p className="text-[11px] text-slate-400">{modelStatus.detail ?? 'Caching model...'}</p>
+        <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+          <div
+            className="h-full bg-[#D95D39] transition-all duration-200"
+            style={{ width: `${Math.max(10, modelStatus.progress)}%` }}
+          />
         </div>
       )}
 
-      {/* Style Profile + Age Bracket for Personalization & Anonymous Project Telemetry */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-800/80">
-        <div className="space-y-1">
-          <span className="text-[11px] text-slate-400 font-medium">Style Profile</span>
-          <div className="flex flex-wrap gap-1.5">
+      <div className="space-y-3 pt-1">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-stone-700">Who are these clothes for?</span>
+          <div className="grid grid-cols-3 gap-2">
             {PROFILES.map((p) => (
               <button
                 key={p.id}
                 onClick={() => onUpdatePrefs({ styleProfile: p.id })}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                className={`py-2.5 px-3 rounded-2xl text-sm font-semibold border transition ${
                   prefs.styleProfile === p.id
-                    ? 'bg-indigo-500 text-white'
-                    : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                 }`}
               >
                 {p.label}
@@ -99,42 +144,41 @@ export function AllowOnDeviceBanner({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <span className="text-[11px] text-slate-400 font-medium">Age Group (Project Insights)</span>
-          <div className="flex flex-wrap gap-1">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-stone-700">Choose age group</span>
+          <div className="grid grid-cols-3 gap-2">
             {AGE_BRACKETS.map((b) => (
               <button
-                key={b}
-                onClick={() => onUpdatePrefs({ ageBracket: b })}
-                className={`px-2 py-1 rounded-lg text-[11px] font-medium transition ${
-                  prefs.ageBracket === b
-                    ? 'bg-cyan-500/20 border border-cyan-400/50 text-cyan-200'
-                    : 'bg-slate-800/90 border border-transparent text-slate-400'
+                key={b.id}
+                onClick={() => onUpdatePrefs({ ageBracket: b.id })}
+                className={`py-2 px-2 rounded-2xl text-xs font-semibold border transition ${
+                  prefs.ageBracket === b.id
+                    ? 'bg-orange-50 border-[#D95D39] text-[#B84523]'
+                    : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'
                 }`}
               >
-                {b}
+                {b.label}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100 text-xs text-stone-500">
+        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={prefs.telemetryConsent}
             onChange={(e) => onUpdatePrefs({ telemetryConsent: e.target.checked })}
-            className="rounded accent-indigo-500"
+            className="w-4 h-4 rounded accent-[#D95D39]"
           />
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          Share anonymous outfit tags only (no photos)
+          Share anonymous style trends only
         </label>
 
         {!canInstallPwa && (
-          <span className="inline-flex items-center gap-1 text-slate-500">
-            <Smartphone className="w-3 h-3" />
-            iOS: Share → Add to Home Screen
+          <span className="inline-flex items-center gap-1 text-stone-400">
+            <Smartphone className="w-3.5 h-3.5" />
+            iPhone: Share → Add to Home Screen
           </span>
         )}
       </div>

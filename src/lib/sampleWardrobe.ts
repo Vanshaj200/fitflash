@@ -11,9 +11,9 @@ function makeGarmentSvg(hex: string, slot: LayerSlot, label: string): string {
   };
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-    <rect width="100" height="100" rx="18" fill="#1e293b"/>
-    <path d="${iconPaths[slot]}" fill="${hex}" stroke="#e2e8f0" stroke-opacity="0.35" stroke-width="2" stroke-linejoin="round"/>
-    <text x="50" y="94" font-size="8" font-family="system-ui,sans-serif" fill="#94a3b8" text-anchor="middle">${label}</text>
+    <rect width="100" height="100" rx="18" fill="#f5f5f4"/>
+    <path d="${iconPaths[slot]}" fill="${hex}" stroke="#292524" stroke-opacity="0.22" stroke-width="2" stroke-linejoin="round"/>
+    <text x="50" y="94" font-size="8" font-family="system-ui,sans-serif" fill="#78716c" text-anchor="middle">${label}</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }

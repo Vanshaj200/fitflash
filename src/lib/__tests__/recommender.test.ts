@@ -4,6 +4,7 @@ import { createFallbackWeather, deriveSeasonFromWeather } from '../weather';
 import { buildSampleWardrobe } from '../sampleWardrobe';
 import { classifyRgb, scoreColorHarmony } from '../color';
 import { summarizeTelemetryByGeneration } from '../telemetry';
+import { cosineSimilarity } from '../faceFilter';
 import type { TelemetryEvent } from '../../types';
 
 describe('FitFlash Core Engine', () => {
@@ -118,5 +119,13 @@ describe('FitFlash Core Engine', () => {
     expect(summary.totalEvents).toBe(2);
     expect(summary.byAgeBracket['0-17'].topMaterials).toContain('fleece');
     expect(summary.byAgeBracket['18-24'].topMaterials).toContain('denim');
+  });
+
+  it('scores identical face patch vectors higher than mismatched vectors', () => {
+    const a = [0.2, -0.1, 0.3, -0.4];
+    const b = [0.21, -0.09, 0.29, -0.41];
+    const c = [-0.3, 0.4, -0.2, 0.1];
+    expect(cosineSimilarity(a, b)).toBeGreaterThan(0.95);
+    expect(cosineSimilarity(a, c)).toBeLessThan(0.2);
   });
 });

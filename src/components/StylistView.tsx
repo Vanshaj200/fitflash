@@ -4,11 +4,11 @@ import {
   Sun,
   Snowflake,
   Leaf,
-  RefreshCw,
-  Zap,
+  CloudSun,
   Check,
   Sparkles,
   Shirt,
+  Plus,
 } from 'lucide-react';
 import type {
   Garment,
@@ -25,68 +25,72 @@ interface Props {
   garments: Garment[];
   weather: WeatherSnapshot;
   styleProfile: StyleProfile;
-  cityQuery: string;
-  onSetCity: (city: string) => void;
-  onRefreshWeather: () => void;
   onOverrideSeason: (season: Season) => void;
   onSelectOutfit: (outfit: OutfitRecommendation, occasion: Occasion) => void;
-  onGoToCloset: () => void;
+  onOpenUpload: () => void;
   onLoadSample: () => void;
 }
 
-const OCCASIONS: { id: Occasion; label: string }[] = [
-  { id: 'casual', label: 'Casual' },
-  { id: 'work', label: 'Work' },
-  { id: 'date', label: 'Date' },
-  { id: 'party', label: 'Party' },
-  { id: 'formal', label: 'Formal' },
-  { id: 'active', label: 'Active' },
+const OCCASIONS: { id: Occasion; label: string; emoji: string }[] = [
+  { id: 'casual', label: 'Everyday', emoji: '👕' },
+  { id: 'work', label: 'Work / School', emoji: '💼' },
+  { id: 'date', label: 'Going Out', emoji: '✨' },
+  { id: 'party', label: 'Party', emoji: '🎉' },
+  { id: 'formal', label: 'Formal', emoji: '👔' },
+  { id: 'active', label: 'Workout', emoji: '👟' },
 ];
 
 const VIBES: { id: Vibe; label: string }[] = [
-  { id: 'any', label: 'Best Match' },
-  { id: 'relaxed', label: 'Relaxed' },
-  { id: 'sharp', label: 'Sharp' },
-  { id: 'cozy', label: 'Cozy' },
-  { id: 'bold', label: 'Bold' },
+  { id: 'any', label: 'Surprise Me' },
+  { id: 'relaxed', label: 'Comfy' },
+  { id: 'sharp', label: 'Neat & Sharp' },
+  { id: 'cozy', label: 'Warm & Cozy' },
+  { id: 'bold', label: 'Colorful' },
 ];
 
 const LAYER_LABELS: Record<string, string> = {
-  outerwear: 'Outer',
-  mid_layer: 'Mid',
+  outerwear: 'Jacket / Coat',
+  mid_layer: 'Sweater',
   base_top: 'Top',
   bottom: 'Bottom',
-  one_piece: 'One-Piece',
+  one_piece: 'Outfit',
   footwear: 'Shoes',
 };
 
-function SeasonIcon({ season }: { season: Season }) {
-  if (season === 'winter') return <Snowflake className="w-4 h-4 text-cyan-300" />;
-  if (season === 'rainy') return <CloudRain className="w-4 h-4 text-sky-400" />;
-  if (season === 'summer') return <Sun className="w-4 h-4 text-amber-300" />;
-  return <Leaf className="w-4 h-4 text-emerald-300" />;
+function SubtleCornerWeatherIcon({ weather }: { weather: WeatherSnapshot }) {
+  const code = weather.weatherCode;
+  if (weather.detectedSeason === 'rainy' || (code >= 51 && code <= 82)) {
+    return <CloudRain className="w-5 h-5 text-stone-600" />;
+  }
+  if (weather.detectedSeason === 'winter') {
+    return <Snowflake className="w-5 h-5 text-stone-600" />;
+  }
+  if (code >= 1 && code <= 3) {
+    return <CloudSun className="w-5 h-5 text-stone-600" />;
+  }
+  if (weather.detectedSeason === 'summer') {
+    return <Sun className="w-5 h-5 text-stone-600" />;
+  }
+  return <Leaf className="w-5 h-5 text-stone-600" />;
 }
 
 export function StylistView({
   garments,
   weather,
   styleProfile,
-  cityQuery,
-  onSetCity,
-  onRefreshWeather,
   onOverrideSeason,
   onSelectOutfit,
-  onGoToCloset,
+  onOpenUpload,
   onLoadSample,
 }: Props) {
   const [occasion, setOccasion] = useState<Occasion>('casual');
   const [vibe, setVibe] = useState<Vibe>('any');
   const [preferenceText, setPreferenceText] = useState('');
-  const [cityDraft, setCityDraft] = useState(cityQuery);
   const [anchorId, setAnchorId] = useState<string | undefined>(undefined);
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [pickedOutfitKey, setPickedOutfitKey] = useState<string | null>(null);
+  const [showSeasonPicker, setShowSeasonPicker] = useState(false);
 
-  const { recommendations, computeLatencyMs } = useMemo(
+  const { recommendations } = useMemo(
     () =>
       recommendTop3Outfits({
         garments,
@@ -101,155 +105,117 @@ export function StylistView({
   );
 
   const handlePick = (outfit: OutfitRecommendation) => {
-    setPickedId(outfit.id);
+    const key = outfit.items.map((i) => i.id).join('|');
+    setPickedOutfitKey(key);
     onSelectOutfit(outfit, occasion);
   };
 
   return (
     <div className="space-y-4">
-      {/* Live Weather Strip */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-2 rounded-xl bg-slate-800">
-              <SeasonIcon season={weather.detectedSeason} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-slate-100">
-                  {Math.round(weather.tempC)}°C · {weather.conditionLabel}
-                </span>
-                <span className="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 px-1.5 py-0.5 rounded">
-                  {weather.fetchLatencyMs === 0 ? '0 ms cache' : `${weather.fetchLatencyMs} ms`}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 truncate">
-                {weather.cityLabel} · Auto-mode: <span className="capitalize text-slate-200">{weather.detectedSeason}</span>
-              </p>
-            </div>
-          </div>
+      {/* Friendly Question Card with Subtle 55%-Opacity Corner Weather Icon */}
+      <div className="relative rounded-3xl border border-stone-200 bg-white p-4 sm:p-5 space-y-4 shadow-xs">
+        {/* Corner Weather Icon (50-60% visibility, unobtrusive) */}
+        <button
+          type="button"
+          onClick={() => setShowSeasonPicker((prev) => !prev)}
+          title={weather.conditionLabel}
+          aria-label={`Weather: ${weather.conditionLabel}`}
+          className="absolute top-3.5 right-3.5 p-2 rounded-full opacity-55 hover:opacity-80 transition"
+        >
+          <SubtleCornerWeatherIcon weather={weather} />
+        </button>
 
-          <button
-            onClick={onRefreshWeather}
-            aria-label="Refresh weather"
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 active:scale-95 transition"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Instant Season Test Pills + City Sync */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] text-slate-500 shrink-0">Season:</span>
+        {showSeasonPicker && (
+          <div className="flex items-center gap-1.5 pr-10 pb-1 overflow-x-auto no-scrollbar">
+            <span className="text-xs text-stone-500 shrink-0">Season:</span>
             {(['winter', 'summer', 'rainy', 'spring'] as Season[]).map((s) => (
               <button
                 key={s}
-                onClick={() => onOverrideSeason(s)}
-                className={`px-2.5 py-1 rounded-full text-xs capitalize shrink-0 transition ${
+                onClick={() => {
+                  onOverrideSeason(s);
+                  setShowSeasonPicker(false);
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-medium capitalize shrink-0 transition ${
                   weather.detectedSeason === s
-                    ? 'bg-indigo-500 text-white font-medium'
-                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
                 }`}
               >
                 {s}
               </button>
             ))}
           </div>
+        )}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSetCity(cityDraft);
-            }}
-            className="flex items-center gap-1"
-          >
-            <input
-              value={cityDraft}
-              onChange={(e) => setCityDraft(e.target.value)}
-              placeholder="City (e.g. Delhi)"
-              aria-label="City for live weather"
-              className="w-28 rounded-lg bg-slate-950 border border-slate-800 px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-500"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[11px] text-slate-300"
-            >
-              Sync
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* Prompt: What's the occasion & what do you feel like wearing? */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-3.5 space-y-3">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">What&apos;s the occasion today?</span>
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-300">
-              <Zap className="w-3 h-3" />
-              {computeLatencyMs} ms
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="space-y-2 pr-8">
+          <h2 className="text-lg font-bold text-stone-900 leading-snug">
+            Where are you going today?
+          </h2>
+          <div className="grid grid-cols-3 gap-2">
             {OCCASIONS.map((o) => (
               <button
                 key={o.id}
                 onClick={() => {
                   setOccasion(o.id);
-                  setPickedId(null);
+                  setPickedOutfitKey(null);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition active:scale-95 ${
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl border text-xs font-semibold transition active:scale-95 ${
                   occasion === o.id
-                    ? 'bg-indigo-500 text-white shadow-sm shadow-indigo-500/30'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-[#D95D39] border-[#D95D39] text-white shadow-sm'
+                    : 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100'
                 }`}
               >
-                {o.label}
+                <span className="text-base leading-none">{o.emoji}</span>
+                <span>{o.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="space-y-2 pt-2 border-t border-slate-800/80">
-          <span className="text-xs font-semibold text-slate-200">What do you feel like wearing?</span>
+        <div className="space-y-2 pt-2 border-t border-stone-100">
+          <span className="text-sm font-semibold text-stone-800 block">
+            What do you feel like wearing?
+          </span>
           <div className="flex flex-wrap gap-1.5">
             {VIBES.map((v) => (
               <button
                 key={v.id}
                 onClick={() => {
                   setVibe(v.id);
-                  setPickedId(null);
+                  setPickedOutfitKey(null);
                 }}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium transition ${
+                className={`px-3.5 py-2 rounded-2xl text-xs font-semibold border transition ${
                   vibe === v.id
-                    ? 'bg-cyan-500/20 border border-cyan-400/50 text-cyan-200'
-                    : 'bg-slate-800 border border-transparent text-slate-400'
+                    ? 'bg-stone-900 border-stone-900 text-white'
+                    : 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100'
                 }`}
               >
                 {v.label}
               </button>
             ))}
           </div>
+
           <input
             value={preferenceText}
             onChange={(e) => setPreferenceText(e.target.value)}
-            placeholder="Optional: e.g. navy wool jacket, linen, black..."
-            aria-label="Outfit preference keywords"
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500"
+            placeholder="Or type anything, e.g. white shirt, warm jacket..."
+            aria-label="What would you like to wear"
+            className="w-full rounded-2xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#D95D39]"
           />
         </div>
 
         {garments.length > 0 && (
-          <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+          <div className="space-y-1.5 pt-2 border-t border-stone-100">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">Optional: build around one piece</span>
+              <span className="text-xs font-medium text-stone-500">
+                Want to wear a specific piece? Tap it:
+              </span>
               {anchorId && (
                 <button
                   onClick={() => setAnchorId(undefined)}
-                  className="text-[11px] text-indigo-400 hover:underline"
+                  className="text-xs font-semibold text-[#D95D39]"
                 >
-                  Clear pin
+                  Clear
                 </button>
               )}
             </div>
@@ -258,18 +224,18 @@ export function StylistView({
                 <button
                   key={g.id}
                   onClick={() => setAnchorId((prev) => (prev === g.id ? undefined : g.id))}
-                  className={`shrink-0 flex items-center gap-1.5 rounded-xl px-2 py-1 border text-xs transition ${
+                  className={`shrink-0 flex items-center gap-2 rounded-2xl px-2.5 py-1.5 border text-xs font-medium transition ${
                     anchorId === g.id
-                      ? 'border-indigo-400 bg-indigo-500/20 text-indigo-100'
-                      : 'border-slate-800 bg-slate-800/60 text-slate-300'
+                      ? 'border-[#D95D39] bg-orange-50 text-[#B84523]'
+                      : 'border-stone-200 bg-stone-50 text-stone-700'
                   }`}
                 >
                   <img
                     src={g.imageDataUrl}
                     alt={g.name}
-                    className="w-6 h-6 rounded-md object-cover bg-slate-900"
+                    className="w-7 h-7 rounded-lg object-cover bg-stone-200"
                   />
-                  <span className="max-w-[96px] truncate">{g.category}</span>
+                  <span className="capitalize max-w-[96px] truncate">{g.category}</span>
                 </button>
               ))}
             </div>
@@ -279,26 +245,29 @@ export function StylistView({
 
       {/* Empty Wardrobe State */}
       {garments.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 text-center space-y-3">
-          <Shirt className="w-8 h-8 text-indigo-400 mx-auto" />
+        <div className="rounded-3xl border-2 border-dashed border-stone-300 bg-white p-6 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#D95D39] flex items-center justify-center mx-auto">
+            <Shirt className="w-6 h-6" />
+          </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-slate-100">Your Closet Is Empty</h3>
-            <p className="text-xs text-slate-400">
-              Upload photos of your clothes or load a starter men&apos;s &amp; women&apos;s 4-season wardrobe to test Top-3 outfits instantly.
+            <h3 className="text-base font-bold text-stone-900">Add your clothes to get started</h3>
+            <p className="text-sm text-stone-600">
+              Upload photos of your shirts, pants, jackets, or dresses—or try sample clothes first.
             </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex flex-col sm:flex-row justify-center gap-2.5 pt-1">
             <button
-              onClick={onGoToCloset}
-              className="rounded-xl bg-indigo-500 hover:bg-indigo-400 px-4 py-2 text-xs font-semibold text-white"
+              onClick={onOpenUpload}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D95D39] hover:bg-[#c54f2d] px-5 py-3 text-sm font-bold text-white shadow-sm"
             >
-              Upload Clothes
+              <Plus className="w-4 h-4" />
+              Upload Photos
             </button>
             <button
               onClick={onLoadSample}
-              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200"
+              className="rounded-2xl bg-stone-100 hover:bg-stone-200 px-5 py-3 text-sm font-semibold text-stone-800"
             >
-              Load Sample Wardrobe
+              Try Sample Clothes
             </button>
           </div>
         </div>
@@ -308,76 +277,69 @@ export function StylistView({
       {garments.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              Top {recommendations.length} Choices Only
+            <h3 className="text-sm font-bold text-stone-800 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#D95D39]" />
+              Your Top {recommendations.length} Outfits
             </h3>
-            <span className="text-[11px] text-slate-500">Top-to-bottom layered picks</span>
+            <span className="text-xs text-stone-500">Top to bottom</span>
           </div>
 
           {recommendations.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-400">
-              No complete top + bottom (or one-piece) combo matched this filter yet. Try adding more garments or switching style profile to Unisex.
+            <div className="rounded-3xl border border-stone-200 bg-white p-5 text-sm text-stone-600">
+              Add a couple more tops, bottoms, or dresses to see outfit combinations here.
             </div>
           ) : (
             recommendations.map((outfit) => {
-              const isPicked = pickedId === outfit.id;
+              const outfitKey = outfit.items.map((i) => i.id).join('|');
+              const isPicked = pickedOutfitKey === outfitKey;
               return (
                 <article
                   key={outfit.id}
-                  className={`rounded-2xl border p-3.5 space-y-3 transition ${
+                  className={`rounded-3xl border p-4 space-y-3 transition shadow-xs ${
                     isPicked
-                      ? 'border-emerald-500/60 bg-emerald-950/20'
-                      : 'border-slate-800 bg-slate-900/90'
+                      ? 'border-emerald-500 bg-emerald-50/60'
+                      : 'border-stone-200 bg-white'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center rounded-lg bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-[11px] font-semibold text-indigo-300">
-                          #{outfit.rank} {outfit.rank === 1 ? 'Best Match' : 'Choice'}
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-500">
-                          Score {outfit.score}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-300 pt-0.5">{outfit.reason}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center rounded-full bg-orange-50 border border-orange-200 px-2.5 py-0.5 text-xs font-bold text-[#B84523]">
+                        Option {outfit.rank} {outfit.rank === 1 ? '· Best Pick' : ''}
+                      </span>
+                      <p className="text-sm text-stone-700 leading-snug">{outfit.reason}</p>
                     </div>
 
                     <button
                       onClick={() => handlePick(outfit)}
-                      className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold transition active:scale-95 ${
                         isPicked
-                          ? 'bg-emerald-500 text-slate-950'
-                          : 'bg-slate-800 hover:bg-indigo-500 text-slate-200 hover:text-white'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-stone-900 hover:bg-[#D95D39] text-white'
                       }`}
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      {isPicked ? 'Chosen' : 'Wear This'}
+                      <Check className="w-4 h-4" />
+                      {isPicked ? 'Picked!' : 'Wear This'}
                     </button>
                   </div>
 
-                  {/* Garment Pieces Row */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {/* Garment Pieces */}
+                  <div className="grid grid-cols-2 gap-2.5">
                     {outfit.items.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center gap-2 rounded-xl bg-slate-950/70 border border-slate-800/80 p-1.5 min-w-0"
+                        className="flex items-center gap-2.5 rounded-2xl bg-stone-50 border border-stone-200/80 p-2 min-w-0"
                       >
                         <img
                           src={item.imageDataUrl}
                           alt={item.name}
-                          className="w-10 h-10 rounded-lg object-cover bg-slate-900 shrink-0"
+                          className="w-12 h-12 rounded-xl object-cover bg-stone-200 shrink-0"
                         />
                         <div className="min-w-0">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-indigo-300">
+                          <div className="text-[11px] font-bold text-[#D95D39]">
                             {LAYER_LABELS[item.layer] ?? item.layer}
                           </div>
-                          <div className="text-[11px] font-medium text-slate-200 leading-tight line-clamp-2">
+                          <div className="text-xs font-semibold text-stone-900 leading-tight line-clamp-2">
                             {item.name}
-                          </div>
-                          <div className="text-[10px] text-slate-500 capitalize truncate">
-                            {item.material} · {item.colorName}
                           </div>
                         </div>
                       </div>

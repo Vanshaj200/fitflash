@@ -80,6 +80,7 @@ export function createDefaultPreferences(): UserPreferences {
     telemetryConsent: true,
     modelAllowed: false,
     modelCached: false,
+    googlePhotosConnected: false,
     cityQuery: '',
   };
 }

@@ -83,6 +83,8 @@ export interface UserPreferences {
   telemetryConsent: boolean;
   modelAllowed: boolean;
   modelCached: boolean;
+  googlePhotosConnected: boolean;
+  faceReferenceDataUrl?: string;
   cityQuery: string;
 }
 

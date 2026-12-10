@@ -21,8 +21,9 @@ npm test
 npm run build
 ```
 
-## Optional Telemetry Edge Endpoint
-Deploy `worker/telemetry-worker.ts` (e.g., Cloudflare Workers) and set `VITE_TELEMETRY_URL` in `.env.local` before building.
+## Optional Integrations (`.env.local`)
+- **Google Photos Picker:** Enable the **Google Photos Picker API** in Google Cloud Console, create an OAuth Web Client ID, and set `VITE_GOOGLE_CLIENT_ID=<your-client-id>` in `.env.local` (uses `photospicker.mediaitems.readonly` since `photoslibrary.readonly` was deprecated by Google on March 31, 2025).
+- **Telemetry Edge Endpoint:** Deploy `worker/telemetry-worker.ts` (Cloudflare Workers) and set `VITE_TELEMETRY_URL=<worker-url>` in `.env.local`. Admin reads (`GET /events`) are restricted to `vanshaj@outlook.in` (configure `ADMIN_TOKEN` / Cloudflare Access in production).
 
 ## Docs
 - Architecture & Plan: `instructions-and-plan.md`
