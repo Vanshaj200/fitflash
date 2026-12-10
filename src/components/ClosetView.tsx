@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Camera, Upload, Trash2, Sparkles, Edit3, X, Images } from 'lucide-react';
+import { Camera, Upload, Trash2, Sparkles, Edit3, X } from 'lucide-react';
+import { GooglePhotosIcon } from './GooglePhotosIcon';
 import type { Garment, LayerSlot, Material, Season, StyleProfile } from '../types';
 
 interface Props {
@@ -94,7 +95,7 @@ export function ClosetView({
             disabled={isTagging}
             className="flex items-center justify-center gap-1.5 rounded-2xl bg-stone-100 hover:bg-stone-200 border border-stone-200 active:scale-95 disabled:opacity-60 py-3 px-2 text-xs font-bold text-stone-800 transition"
           >
-            <Images className="w-4 h-4 shrink-0 text-[#D95D39]" />
+            <GooglePhotosIcon className="w-4 h-4 shrink-0" />
             Photos
           </button>
         </div>

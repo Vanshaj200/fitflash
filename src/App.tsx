@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Shirt, Plus, Lock, Images, Loader2 } from 'lucide-react';
+import { Sparkles, Shirt, Plus, Lock, Loader2 } from 'lucide-react';
+import { GooglePhotosIcon } from './components/GooglePhotosIcon';
 import type {
   Garment,
   Occasion,
@@ -336,22 +337,23 @@ export function App() {
               onClick={() => setShowPhotosModal(true)}
               aria-label="Connect Google Photos"
               title="Optional: Connect Google Photos"
-              className="relative p-2 rounded-full bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 active:scale-95 transition shadow-2xs"
+              className="relative inline-flex items-center gap-1.5 rounded-full bg-white border border-stone-200 hover:bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-700 active:scale-95 transition shadow-2xs"
             >
               {syncStatus.running ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[#D95D39]" />
               ) : (
-                <Images className="w-4 h-4 text-[#D95D39]" />
+                <GooglePhotosIcon className="w-4 h-4 shrink-0" />
               )}
+              <span>Photos</span>
               {prefs.googlePhotosConnected && !syncStatus.running && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#FAF8F5]" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
               )}
             </button>
 
             <button
               onClick={() => globalUploadRef.current?.click()}
               disabled={isTagging}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#D95D39] hover:bg-[#c54f2d] active:scale-95 disabled:opacity-60 px-4 py-2 text-xs font-bold text-white shadow-xs transition"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#D95D39] hover:bg-[#c54f2d] active:scale-95 disabled:opacity-60 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition"
             >
               <Plus className="w-4 h-4" />
               {isTagging ? 'Saving...' : 'Add Clothes'}
