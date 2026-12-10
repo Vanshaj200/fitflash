@@ -241,7 +241,8 @@ export function App() {
         total: 0,
         imported: 0,
         skipped: 0,
-        message: 'Add VITE_GOOGLE_CLIENT_ID in .env.local to enable Google Photos.',
+        isError: true,
+        message: 'Paste your Google OAuth Client ID above (with Google Photos Picker API enabled) to connect.',
       });
       return;
     }
@@ -250,22 +251,28 @@ export function App() {
       setSyncStatus((prev) => ({
         ...prev,
         running: true,
-        message: 'Opening Google Photos...',
+        isError: false,
+        message: 'Opening Google Photos sign-in...',
       }));
       const files = await pickClothesFromGooglePhotos((msg) => {
-        setSyncStatus((prev) => ({ ...prev, running: true, message: msg }));
+        setSyncStatus((prev) => ({ ...prev, running: true, isError: false, message: msg }));
       });
       handleUpdatePrefs({ googlePhotosConnected: true });
       if (files.length === 0) {
-        setSyncStatus((prev) => ({ ...prev, running: false, message: 'No photos selected.' }));
+        setSyncStatus((prev) => ({
+          ...prev,
+          running: false,
+          isError: false,
+          message: 'No photos selected.',
+        }));
         return;
       }
-      // Run face filtering + garment tagging asynchronously in the background
       void runBackgroundGoogleSync(files);
     } catch (err) {
       setSyncStatus((prev) => ({
         ...prev,
         running: false,
+        isError: true,
         message: err instanceof Error ? err.message : 'Google Photos sync canceled.',
       }));
     }
@@ -421,6 +428,7 @@ export function App() {
           onSetFaceReference={handleSetFaceReference}
           onClearFaceReference={() => handleUpdatePrefs({ faceReferenceDataUrl: undefined })}
           onStartGooglePhotosSync={handleStartGooglePhotosSync}
+          onTestBackgroundFilter={(files) => void runBackgroundGoogleSync(Array.from(files))}
         />
       )}
 

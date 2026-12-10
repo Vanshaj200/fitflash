@@ -1,5 +1,6 @@
 const PICKER_SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+const ENV_GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+const CLIENT_ID_STORAGE_KEY = 'fitflash_google_client_id';
 
 interface TokenResponse {
   access_token?: string;
@@ -40,16 +41,36 @@ function loadGsiScript(): Promise<void> {
   return gsiLoadPromise;
 }
 
+export function getStoredGoogleClientId(): string {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem(CLIENT_ID_STORAGE_KEY)?.trim();
+    if (saved) return saved;
+  }
+  return ENV_GOOGLE_CLIENT_ID?.trim() ?? '';
+}
+
+export function saveGoogleClientId(clientId: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = clientId.trim();
+  if (trimmed) {
+    localStorage.setItem(CLIENT_ID_STORAGE_KEY, trimmed);
+  } else {
+    localStorage.removeItem(CLIENT_ID_STORAGE_KEY);
+  }
+  cachedAccessToken = null;
+}
+
 export function isGooglePhotosConfigured(): boolean {
-  return Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_ID.trim().length > 0);
+  return getStoredGoogleClientId().length > 0;
 }
 
 /**
  * Request Google Photos Picker OAuth permission once (or reuse token silently).
  */
 export async function authorizeGooglePhotos(interactive = true): Promise<string> {
-  if (!GOOGLE_CLIENT_ID) {
-    throw new Error('VITE_GOOGLE_CLIENT_ID is not configured yet.');
+  const clientId = getStoredGoogleClientId();
+  if (!clientId) {
+    throw new Error('Enter your Google OAuth Client ID below to connect Google Photos.');
   }
   if (cachedAccessToken) return cachedAccessToken;
 
@@ -59,7 +80,7 @@ export async function authorizeGooglePhotos(interactive = true): Promise<string>
 
   return new Promise((resolve, reject) => {
     const client = oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID,
+      client_id: clientId,
       scope: PICKER_SCOPE,
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
