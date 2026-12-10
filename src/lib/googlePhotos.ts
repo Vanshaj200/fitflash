@@ -119,7 +119,8 @@ export async function requestGooglePhotosToken(): Promise<string> {
  * for background face-filtered import.
  */
 export async function pickClothesFromGooglePhotos(
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  onDownloadProgress?: (done: number, total: number) => void
 ): Promise<File[]> {
   onStatus?.('Connecting to your Google account...');
   const token = await requestGooglePhotosToken();
@@ -137,7 +138,7 @@ export async function pickClothesFromGooglePhotos(
   if (sessionRes.status === 401) {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     const freshToken = await requestGooglePhotosToken();
-    return fetchWithSession(freshToken, onStatus);
+    return fetchWithSession(freshToken, onStatus, onDownloadProgress);
   }
 
   if (!sessionRes.ok) {
@@ -148,10 +149,14 @@ export async function pickClothesFromGooglePhotos(
     id: string;
     pickerUri: string;
   };
-  return pollAndDownloadPicker(session, token, onStatus);
+  return pollAndDownloadPicker(session, token, onStatus, onDownloadProgress);
 }
 
-async function fetchWithSession(token: string, onStatus?: (msg: string) => void): Promise<File[]> {
+async function fetchWithSession(
+  token: string,
+  onStatus?: (msg: string) => void,
+  onDownloadProgress?: (done: number, total: number) => void
+): Promise<File[]> {
   const sessionRes = await fetch('https://photospicker.googleapis.com/v1/sessions', {
     method: 'POST',
     headers: {
@@ -164,13 +169,14 @@ async function fetchWithSession(token: string, onStatus?: (msg: string) => void)
     throw new Error(`Could not open Google Photos (${sessionRes.status}).`);
   }
   const session = (await sessionRes.json()) as { id: string; pickerUri: string };
-  return pollAndDownloadPicker(session, token, onStatus);
+  return pollAndDownloadPicker(session, token, onStatus, onDownloadProgress);
 }
 
 async function pollAndDownloadPicker(
   session: { id: string; pickerUri: string },
   token: string,
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  onDownloadProgress?: (done: number, total: number) => void
 ): Promise<File[]> {
   const popup = window.open(session.pickerUri, 'fitflash-google-photos', 'width=480,height=720');
   onStatus?.('Select your clothing photos in Google Photos...');
@@ -213,17 +219,24 @@ async function pollAndDownloadPicker(
     }>;
   };
 
+  const mediaItems = data.mediaItems ?? [];
   const files: File[] = [];
-  for (const item of data.mediaItems ?? []) {
+  for (let i = 0; i < mediaItems.length; i++) {
+    const item = mediaItems[i];
     const baseUrl = item.mediaFile?.baseUrl;
-    if (!baseUrl) continue;
+    if (!baseUrl) {
+      onDownloadProgress?.(i + 1, mediaItems.length);
+      continue;
+    }
     const imgRes = await fetch(`${baseUrl}=w512-h512`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!imgRes.ok) continue;
-    const blob = await imgRes.blob();
-    const filename = item.mediaFile?.filename ?? `photo-${item.id}.jpg`;
-    files.push(new File([blob], filename, { type: blob.type || 'image/jpeg' }));
+    if (imgRes.ok) {
+      const blob = await imgRes.blob();
+      const filename = item.mediaFile?.filename ?? `photo-${item.id}.jpg`;
+      files.push(new File([blob], filename, { type: blob.type || 'image/jpeg' }));
+    }
+    onDownloadProgress?.(i + 1, mediaItems.length);
   }
 
   return files;

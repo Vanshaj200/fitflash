@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Shirt, Plus, Lock, Loader2 } from 'lucide-react';
+import { Sparkles, Shirt, Plus, Lock } from 'lucide-react';
 import { GooglePhotosIcon } from './components/GooglePhotosIcon';
+import { ProgressRing } from './components/GooglePhotosModal';
 import type {
   Garment,
   Occasion,
@@ -69,6 +70,7 @@ export function App() {
   const [showPhotosModal, setShowPhotosModal] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
     running: false,
+    percent: 0,
     processed: 0,
     total: 0,
     imported: 0,
@@ -173,9 +175,10 @@ export function App() {
     }
   };
 
-  const runBackgroundGoogleSync = async (files: File[]) => {
+  const runBackgroundGoogleSync = async (files: File[], startPct = 0) => {
     setSyncStatus({
       running: true,
+      percent: startPct,
       processed: 0,
       total: files.length,
       imported: 0,
@@ -186,14 +189,17 @@ export function App() {
     let imported = 0;
     let skipped = 0;
     let processed = 0;
+    const span = 100 - startPct;
 
     for (const file of files) {
       const faceCheck = await matchesUserFaceOrFallback(file, prefs.faceReferenceDataUrl);
       if (!faceCheck.accepted) {
         skipped++;
         processed++;
+        const pct = Math.round(startPct + (processed / files.length) * span);
         setSyncStatus({
           running: true,
+          percent: pct,
           processed,
           total: files.length,
           imported,
@@ -210,21 +216,23 @@ export function App() {
       processed++;
       setGarments((prev) => [garment, ...prev]);
 
+      const pct = Math.round(startPct + (processed / files.length) * span);
       setSyncStatus({
         running: true,
+        percent: pct,
         processed,
         total: files.length,
         imported,
         skipped,
         message: 'Scanning photos in background...',
       });
-      // Yield back to browser frame so scrolling/tapping stays instant
       await new Promise((r) => setTimeout(r, 0));
     }
 
     setEvents(await getAllTelemetryEvents());
     setSyncStatus({
       running: false,
+      percent: 100,
       processed,
       total: files.length,
       imported,
@@ -237,6 +245,7 @@ export function App() {
     if (!isGooglePhotosConfigured()) {
       setSyncStatus({
         running: false,
+        percent: 0,
         processed: 0,
         total: 0,
         imported: 0,
@@ -248,30 +257,49 @@ export function App() {
     }
 
     try {
-      setSyncStatus((prev) => ({
-        ...prev,
+      setSyncStatus({
         running: true,
+        percent: 0,
+        processed: 0,
+        total: 0,
+        imported: 0,
+        skipped: 0,
         isError: false,
         message: 'Connecting to Google Photos...',
-      }));
-      const files = await pickClothesFromGooglePhotos((msg) => {
-        setSyncStatus((prev) => ({ ...prev, running: true, isError: false, message: msg }));
       });
+      const files = await pickClothesFromGooglePhotos(
+        (msg) => {
+          setSyncStatus((prev) => ({ ...prev, running: true, isError: false, message: msg }));
+        },
+        (done, total) => {
+          const dlPct = total > 0 ? Math.round((done / total) * 40) : 0;
+          setSyncStatus((prev) => ({
+            ...prev,
+            running: true,
+            percent: dlPct,
+            processed: done,
+            total,
+            message: 'Downloading selected photos...',
+          }));
+        }
+      );
       handleUpdatePrefs({ googlePhotosConnected: true });
       if (files.length === 0) {
         setSyncStatus((prev) => ({
           ...prev,
           running: false,
+          percent: 0,
           isError: false,
           message: 'No photos selected.',
         }));
         return;
       }
-      void runBackgroundGoogleSync(files);
+      void runBackgroundGoogleSync(files, 40);
     } catch (err) {
       setSyncStatus((prev) => ({
         ...prev,
         running: false,
+        percent: 0,
         isError: true,
         message: err instanceof Error ? err.message : 'Google Photos sync canceled.',
       }));
@@ -347,11 +375,16 @@ export function App() {
               className="relative inline-flex items-center gap-1.5 rounded-full bg-white border border-stone-200 hover:bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-700 active:scale-95 transition shadow-2xs"
             >
               {syncStatus.running ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#D95D39]" />
+                <>
+                  <ProgressRing percent={syncStatus.percent} size={16} strokeWidth={2.5} />
+                  <span className="font-mono text-[#D95D39]">{Math.round(syncStatus.percent)}%</span>
+                </>
               ) : (
-                <GooglePhotosIcon className="w-4 h-4 shrink-0" />
+                <>
+                  <GooglePhotosIcon className="w-4 h-4 shrink-0" />
+                  <span>Photos</span>
+                </>
               )}
-              <span>Photos</span>
               {prefs.googlePhotosConnected && !syncStatus.running && (
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
               )}

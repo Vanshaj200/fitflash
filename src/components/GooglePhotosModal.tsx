@@ -5,12 +5,54 @@ import { GooglePhotosIcon } from './GooglePhotosIcon';
 
 export interface SyncStatus {
   running: boolean;
+  percent: number;
   processed: number;
   total: number;
   imported: number;
   skipped: number;
   message: string;
   isError?: boolean;
+}
+
+export function ProgressRing({
+  percent,
+  size = 18,
+  strokeWidth = 2.5,
+}: {
+  percent: number;
+  size?: number;
+  strokeWidth?: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const r = (size - strokeWidth) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c - (clamped / 100) * c;
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90 shrink-0">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.2"
+        strokeWidth={strokeWidth}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="#D95D39"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        className="transition-all duration-200"
+      />
+    </svg>
+  );
 }
 
 interface Props {
@@ -37,6 +79,7 @@ export function GooglePhotosModal({
   const selfieRef = useRef<HTMLInputElement>(null);
   const testBatchRef = useRef<HTMLInputElement>(null);
   const faceSupported = isNativeFaceDetectorSupported();
+  const showProgress = syncStatus.running || syncStatus.total > 0 || syncStatus.message !== 'Idle';
 
   return (
     <div className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
@@ -118,50 +161,70 @@ export function GooglePhotosModal({
           />
         </div>
 
-        {/* Always show visible status when active or informative */}
-        {(syncStatus.running || syncStatus.total > 0 || syncStatus.message !== 'Idle') && (
+        {/* Live 0-100% Progress Bar + Circular Ring */}
+        {showProgress && (
           <div
-            className={`rounded-2xl border p-3.5 space-y-1.5 ${
+            className={`rounded-2xl border p-3.5 space-y-2.5 ${
               syncStatus.isError
                 ? 'border-amber-200 bg-amber-50 text-amber-900'
                 : 'border-stone-200 bg-stone-50 text-stone-800'
             }`}
           >
-            <div className="flex items-start justify-between gap-2 text-xs font-semibold">
-              <span className="inline-flex items-start gap-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+              <span className="inline-flex items-center gap-2 min-w-0">
                 {syncStatus.running ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D95D39] shrink-0 mt-0.5" />
+                  <ProgressRing percent={syncStatus.percent} size={20} strokeWidth={2.5} />
                 ) : syncStatus.isError ? (
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                 ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 )}
-                <span>{syncStatus.message}</span>
+                <span className="truncate">{syncStatus.message}</span>
               </span>
-              {syncStatus.total > 0 && (
-                <span className="font-mono text-stone-500 shrink-0">
-                  {syncStatus.processed}/{syncStatus.total}
+              {(syncStatus.running || syncStatus.total > 0) && (
+                <span className="font-mono font-bold text-[#D95D39] shrink-0">
+                  {Math.round(syncStatus.percent)}%
                 </span>
               )}
             </div>
-            {syncStatus.total > 0 && (
-              <p className="text-[11px] text-stone-500">
-                Imported {syncStatus.imported} clothes · Skipped {syncStatus.skipped} non-matching photos
-              </p>
+
+            {(syncStatus.running || syncStatus.total > 0) && (
+              <div className="space-y-1.5">
+                <div className="h-2.5 w-full rounded-full bg-stone-200 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#D95D39] to-amber-500 transition-all duration-200"
+                    style={{ width: `${Math.max(syncStatus.running ? 3 : 0, Math.min(100, syncStatus.percent))}%` }}
+                  />
+                </div>
+                {syncStatus.total > 0 && (
+                  <div className="flex items-center justify-between text-[11px] text-stone-500">
+                    <span>
+                      Imported {syncStatus.imported} · Skipped {syncStatus.skipped}
+                    </span>
+                    <span className="font-mono">
+                      {syncStatus.processed}/{syncStatus.total} photos
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
 
-        {/* Primary Connect CTA + Phone Batch Test */}
+        {/* Primary Connect CTA + Device Batch Picker */}
         <div className="space-y-2">
           <button
             onClick={onStartGooglePhotosSync}
             disabled={syncStatus.running}
             className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D95D39] hover:bg-[#c54f2d] active:scale-[0.99] disabled:opacity-60 py-3.5 px-4 text-sm font-bold text-white shadow-sm transition"
           >
-            <GooglePhotosIcon className="w-4 h-4 shrink-0 bg-white rounded-full p-0.5" />
+            {syncStatus.running ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : (
+              <GooglePhotosIcon className="w-4 h-4 shrink-0 bg-white rounded-full p-0.5" />
+            )}
             {syncStatus.running
-              ? 'Syncing in Background...'
+              ? `Syncing (${Math.round(syncStatus.percent)}%)...`
               : googlePhotosConnected
               ? 'Sync Clothes from Google Photos'
               : 'Connect Google Photos'}

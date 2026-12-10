@@ -124,3 +124,12 @@
 **Assistant Changes:**
 - Removed the manual Client ID input form completely from `GooglePhotosModal.tsx`.
 - Implemented standard OAuth 2.0 redirect flow (`accounts.google.com/o/oauth2/v2/auth` -> callback `#access_token=...` parsing in `consumeGoogleOAuthRedirectCallback`) in `src/lib/googlePhotos.ts` and `src/App.tsx`, reading the single app-level `VITE_GOOGLE_CLIENT_ID` from `.env.local` (documented in `.env.example`).
+
+## Turn 13 — GIS OAuth Switch & Live 0–100% Sync Progress Indicator
+**User:**
+- Confirmed Google Photos sign-in & sync succeeded after switching to Google Identity Services (`initTokenClient`).
+- Requested a live **0%–100% progress indicator** (percentage, bar, and/or circle) while syncing photos in the background.
+
+**Assistant Changes:**
+- Switched Google Photos OAuth to preloaded Google Identity Services (`initTokenClient`) in `index.html` and `src/lib/googlePhotos.ts`.
+- Added live **0%–100%** progress tracking across download (0–40%) and face-filtering/tagging (40–100%), rendered as both a `ProgressRing` circle + percentage in the header **Photos** pill (`src/App.tsx`) and a progress bar + circle inside `GooglePhotosModal.tsx`.
