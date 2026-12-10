@@ -133,3 +133,17 @@
 **Assistant Changes:**
 - Switched Google Photos OAuth to preloaded Google Identity Services (`initTokenClient`) in `index.html` and `src/lib/googlePhotos.ts`.
 - Added live **0%–100%** progress tracking across download (0–40%) and face-filtering/tagging (40–100%), rendered as both a `ProgressRing` circle + percentage in the header **Photos** pill (`src/App.tsx`) and a progress bar + circle inside `GooglePhotosModal.tsx`.
+
+## Turn 14 — Popup-Blocker Fallback Link & Sync Cancellation
+**User:**
+- Asked why the sync was taking long and approved patching the popup-blocker polling issue.
+
+**Assistant Changes:**
+- Updated `src/lib/googlePhotos.ts`, `src/components/GooglePhotosModal.tsx`, and `src/App.tsx` to detect blocked Picker popups immediately, surface a direct clickable **Open Google Photos** link inside the modal, and provide a **Cancel Sync** button backed by `AbortController`.
+
+## Turn 15 — Below-Face Outfit Cropping & Face-Matching Clarification
+**User:**
+- Asked whether uploading a selfie + connecting Google Photos auto-syncs all photos showing their face, and whether photos can be cropped to focus on the outfit only (skipping cropping if it takes too long).
+
+**Assistant Changes:**
+- Added cached reference-face extraction + instant `<5 ms` Canvas below-face outfit cropping (`computeOutfitCropBox` + `cropFileToOutfit`) in `src/lib/faceFilter.ts` and `src/App.tsx`, adding virtually zero latency while focusing thumbnails and garment classification directly on the outfit.

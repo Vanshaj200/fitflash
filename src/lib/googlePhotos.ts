@@ -40,7 +40,6 @@ function loadGsiScript(): Promise<void> {
       existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In')), {
         once: true,
       });
-      // In case script already loaded before listener attached
       setTimeout(() => {
         if (window.google?.accounts?.oauth2) resolve();
       }, 400);
@@ -114,16 +113,26 @@ export async function requestGooglePhotosToken(): Promise<string> {
   });
 }
 
+export interface PickerCallbacks {
+  onStatus?: (msg: string) => void;
+  onDownloadProgress?: (done: number, total: number) => void;
+  onPickerUri?: (pickerUri: string, popupBlocked: boolean) => void;
+  signal?: AbortSignal;
+}
+
 /**
  * Authorize (if needed) and open Google Photos Picker so the user can select clothes
  * for background face-filtered import.
  */
 export async function pickClothesFromGooglePhotos(
-  onStatus?: (msg: string) => void,
-  onDownloadProgress?: (done: number, total: number) => void
+  callbacks: PickerCallbacks = {}
 ): Promise<File[]> {
+  const { onStatus } = callbacks;
   onStatus?.('Connecting to your Google account...');
   const token = await requestGooglePhotosToken();
+  if (callbacks.signal?.aborted) {
+    throw new Error('Google Photos sync canceled.');
+  }
   onStatus?.('Opening Google Photos...');
 
   const sessionRes = await fetch('https://photospicker.googleapis.com/v1/sessions', {
@@ -133,12 +142,13 @@ export async function pickClothesFromGooglePhotos(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({}),
+    signal: callbacks.signal,
   });
 
   if (sessionRes.status === 401) {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     const freshToken = await requestGooglePhotosToken();
-    return fetchWithSession(freshToken, onStatus, onDownloadProgress);
+    return fetchWithSession(freshToken, callbacks);
   }
 
   if (!sessionRes.ok) {
@@ -149,14 +159,10 @@ export async function pickClothesFromGooglePhotos(
     id: string;
     pickerUri: string;
   };
-  return pollAndDownloadPicker(session, token, onStatus, onDownloadProgress);
+  return pollAndDownloadPicker(session, token, callbacks);
 }
 
-async function fetchWithSession(
-  token: string,
-  onStatus?: (msg: string) => void,
-  onDownloadProgress?: (done: number, total: number) => void
-): Promise<File[]> {
+async function fetchWithSession(token: string, callbacks: PickerCallbacks): Promise<File[]> {
   const sessionRes = await fetch('https://photospicker.googleapis.com/v1/sessions', {
     method: 'POST',
     headers: {
@@ -164,29 +170,47 @@ async function fetchWithSession(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({}),
+    signal: callbacks.signal,
   });
   if (!sessionRes.ok) {
     throw new Error(`Could not open Google Photos (${sessionRes.status}).`);
   }
   const session = (await sessionRes.json()) as { id: string; pickerUri: string };
-  return pollAndDownloadPicker(session, token, onStatus, onDownloadProgress);
+  return pollAndDownloadPicker(session, token, callbacks);
 }
 
 async function pollAndDownloadPicker(
   session: { id: string; pickerUri: string },
   token: string,
-  onStatus?: (msg: string) => void,
-  onDownloadProgress?: (done: number, total: number) => void
+  callbacks: PickerCallbacks
 ): Promise<File[]> {
+  const { onStatus, onDownloadProgress, onPickerUri, signal } = callbacks;
   const popup = window.open(session.pickerUri, 'fitflash-google-photos', 'width=480,height=720');
-  onStatus?.('Select your clothing photos in Google Photos...');
+  const popupBlocked = !popup || popup.closed || typeof popup.closed === 'undefined';
+
+  onPickerUri?.(session.pickerUri, popupBlocked);
+  onStatus?.(
+    popupBlocked
+      ? 'Popup blocked — tap "Open Google Photos" below to pick your clothes.'
+      : 'Select your clothing photos in Google Photos...'
+  );
 
   let ready = false;
   for (let i = 0; i < 90; i++) {
+    if (signal?.aborted) {
+      if (popup && !popup.closed) popup.close();
+      throw new Error('Google Photos sync canceled.');
+    }
+
     await new Promise((r) => setTimeout(r, 2000));
+    if (signal?.aborted) {
+      if (popup && !popup.closed) popup.close();
+      throw new Error('Google Photos sync canceled.');
+    }
+
     const pollRes = await fetch(
       `https://photospicker.googleapis.com/v1/sessions/${encodeURIComponent(session.id)}`,
-      { headers: { Authorization: `Bearer ${token}` } }
+      { headers: { Authorization: `Bearer ${token}` }, signal }
     );
     if (pollRes.ok) {
       const state = (await pollRes.json()) as { mediaItemsSet?: boolean };
@@ -195,9 +219,10 @@ async function pollAndDownloadPicker(
         break;
       }
     }
-    if (popup && popup.closed && i > 2) break;
+    if (popup && !popupBlocked && popup.closed && i > 2) break;
   }
 
+  onPickerUri?.('', false);
   if (popup && !popup.closed) popup.close();
   if (!ready) {
     throw new Error('No photos selected in Google Photos.');
@@ -206,7 +231,7 @@ async function pollAndDownloadPicker(
   onStatus?.('Importing selected clothes...');
   const itemsRes = await fetch(
     `https://photospicker.googleapis.com/v1/mediaItems?sessionId=${encodeURIComponent(session.id)}&pageSize=50`,
-    { headers: { Authorization: `Bearer ${token}` } }
+    { headers: { Authorization: `Bearer ${token}` }, signal }
   );
   if (!itemsRes.ok) {
     throw new Error(`Failed to fetch selected photos (${itemsRes.status}).`);
@@ -222,6 +247,9 @@ async function pollAndDownloadPicker(
   const mediaItems = data.mediaItems ?? [];
   const files: File[] = [];
   for (let i = 0; i < mediaItems.length; i++) {
+    if (signal?.aborted) {
+      throw new Error('Google Photos sync canceled.');
+    }
     const item = mediaItems[i];
     const baseUrl = item.mediaFile?.baseUrl;
     if (!baseUrl) {
@@ -230,6 +258,7 @@ async function pollAndDownloadPicker(
     }
     const imgRes = await fetch(`${baseUrl}=w512-h512`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal,
     });
     if (imgRes.ok) {
       const blob = await imgRes.blob();

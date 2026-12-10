@@ -25,7 +25,7 @@ import { createFallbackWeather, getWeatherFast } from './lib/weather';
 import { buildSampleWardrobe } from './lib/sampleWardrobe';
 import { processAndTagPhoto, taggerService, type ModelStatus } from './lib/tagger';
 import { isGooglePhotosConfigured, pickClothesFromGooglePhotos } from './lib/googlePhotos';
-import { matchesUserFaceOrFallback } from './lib/faceFilter';
+import { extractFaceSignature, matchesUserFaceOrFallback } from './lib/faceFilter';
 import { trackGarmentCataloged, trackOutfitChosen } from './lib/telemetry';
 import { AllowOnDeviceBanner } from './components/AllowOnDeviceBanner';
 import { StylistView } from './components/StylistView';
@@ -57,6 +57,7 @@ async function compressSelfieToDataUrl(file: File): Promise<string> {
 
 export function App() {
   const globalUploadRef = useRef<HTMLInputElement>(null);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   const [tab, setTab] = useState<Tab>('today');
   const [garments, setGarments] = useState<Garment[]>([]);
@@ -190,9 +191,12 @@ export function App() {
     let skipped = 0;
     let processed = 0;
     const span = 100 - startPct;
+    const refSig = prefs.faceReferenceDataUrl
+      ? await extractFaceSignature(prefs.faceReferenceDataUrl)
+      : null;
 
     for (const file of files) {
-      const faceCheck = await matchesUserFaceOrFallback(file, prefs.faceReferenceDataUrl);
+      const faceCheck = await matchesUserFaceOrFallback(file, refSig);
       if (!faceCheck.accepted) {
         skipped++;
         processed++;
@@ -209,7 +213,10 @@ export function App() {
         continue;
       }
 
-      const garment = await processAndTagPhoto(file, prefs.styleProfile);
+      const garment = await processAndTagPhoto(
+        faceCheck.croppedFile ?? file,
+        prefs.styleProfile
+      );
       await saveGarment(garment);
       trackGarmentCataloged(garment, prefs);
       imported++;
@@ -241,6 +248,22 @@ export function App() {
     });
   };
 
+  const handleCancelGoogleSync = () => {
+    syncAbortRef.current?.abort();
+    syncAbortRef.current = null;
+    setSyncStatus({
+      running: false,
+      percent: 0,
+      processed: 0,
+      total: 0,
+      imported: 0,
+      skipped: 0,
+      pickerUri: '',
+      popupBlocked: false,
+      message: 'Sync canceled.',
+    });
+  };
+
   const handleStartGooglePhotosSync = async () => {
     if (!isGooglePhotosConfigured()) {
       setSyncStatus({
@@ -256,6 +279,10 @@ export function App() {
       return;
     }
 
+    syncAbortRef.current?.abort();
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
+
     try {
       setSyncStatus({
         running: true,
@@ -264,14 +291,20 @@ export function App() {
         total: 0,
         imported: 0,
         skipped: 0,
+        pickerUri: '',
+        popupBlocked: false,
         isError: false,
         message: 'Connecting to Google Photos...',
       });
-      const files = await pickClothesFromGooglePhotos(
-        (msg) => {
+      const files = await pickClothesFromGooglePhotos({
+        signal: controller.signal,
+        onStatus: (msg) => {
           setSyncStatus((prev) => ({ ...prev, running: true, isError: false, message: msg }));
         },
-        (done, total) => {
+        onPickerUri: (pickerUri, popupBlocked) => {
+          setSyncStatus((prev) => ({ ...prev, pickerUri, popupBlocked }));
+        },
+        onDownloadProgress: (done, total) => {
           const dlPct = total > 0 ? Math.round((done / total) * 40) : 0;
           setSyncStatus((prev) => ({
             ...prev,
@@ -281,14 +314,16 @@ export function App() {
             total,
             message: 'Downloading selected photos...',
           }));
-        }
-      );
+        },
+      });
       handleUpdatePrefs({ googlePhotosConnected: true });
       if (files.length === 0) {
         setSyncStatus((prev) => ({
           ...prev,
           running: false,
           percent: 0,
+          pickerUri: '',
+          popupBlocked: false,
           isError: false,
           message: 'No photos selected.',
         }));
@@ -300,9 +335,15 @@ export function App() {
         ...prev,
         running: false,
         percent: 0,
+        pickerUri: '',
+        popupBlocked: false,
         isError: true,
         message: err instanceof Error ? err.message : 'Google Photos sync canceled.',
       }));
+    } finally {
+      if (syncAbortRef.current === controller) {
+        syncAbortRef.current = null;
+      }
     }
   };
 
@@ -461,6 +502,7 @@ export function App() {
           onSetFaceReference={handleSetFaceReference}
           onClearFaceReference={() => handleUpdatePrefs({ faceReferenceDataUrl: undefined })}
           onStartGooglePhotosSync={handleStartGooglePhotosSync}
+          onCancelSync={handleCancelGoogleSync}
           onTestBackgroundFilter={(files) => void runBackgroundGoogleSync(Array.from(files))}
         />
       )}

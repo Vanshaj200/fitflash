@@ -1,5 +1,14 @@
 import { useRef } from 'react';
-import { UserCheck, X, CheckCircle2, Info, Loader2, AlertCircle, FolderSearch } from 'lucide-react';
+import {
+  UserCheck,
+  X,
+  CheckCircle2,
+  Info,
+  Loader2,
+  AlertCircle,
+  FolderSearch,
+  ExternalLink,
+} from 'lucide-react';
 import { isNativeFaceDetectorSupported } from '../lib/faceFilter';
 import { GooglePhotosIcon } from './GooglePhotosIcon';
 
@@ -11,6 +20,8 @@ export interface SyncStatus {
   imported: number;
   skipped: number;
   message: string;
+  pickerUri?: string;
+  popupBlocked?: boolean;
   isError?: boolean;
 }
 
@@ -63,6 +74,7 @@ interface Props {
   onSetFaceReference: (file: File) => void;
   onClearFaceReference: () => void;
   onStartGooglePhotosSync: () => void;
+  onCancelSync: () => void;
   onTestBackgroundFilter: (files: FileList) => void;
 }
 
@@ -74,6 +86,7 @@ export function GooglePhotosModal({
   onSetFaceReference,
   onClearFaceReference,
   onStartGooglePhotosSync,
+  onCancelSync,
   onTestBackgroundFilter,
 }: Props) {
   const selfieRef = useRef<HTMLInputElement>(null);
@@ -161,7 +174,7 @@ export function GooglePhotosModal({
           />
         </div>
 
-        {/* Live 0-100% Progress Bar + Circular Ring */}
+        {/* Live 0-100% Progress Bar + Circular Ring + Direct Picker Link */}
         {showProgress && (
           <div
             className={`rounded-2xl border p-3.5 space-y-2.5 ${
@@ -188,6 +201,25 @@ export function GooglePhotosModal({
               )}
             </div>
 
+            {syncStatus.pickerUri && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <a
+                  href={syncStatus.pickerUri}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#D95D39] hover:bg-[#c54f2d] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open Google Photos
+                </a>
+                {syncStatus.popupBlocked && (
+                  <span className="text-[11px] text-amber-800">
+                    Tap here to choose your photos, then return to this tab.
+                  </span>
+                )}
+              </div>
+            )}
+
             {(syncStatus.running || syncStatus.total > 0) && (
               <div className="space-y-1.5">
                 <div className="h-2.5 w-full rounded-full bg-stone-200 overflow-hidden">
@@ -211,24 +243,26 @@ export function GooglePhotosModal({
           </div>
         )}
 
-        {/* Primary Connect CTA + Device Batch Picker */}
+        {/* Primary Connect CTA + Cancel / Device Batch Picker */}
         <div className="space-y-2">
-          <button
-            onClick={onStartGooglePhotosSync}
-            disabled={syncStatus.running}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D95D39] hover:bg-[#c54f2d] active:scale-[0.99] disabled:opacity-60 py-3.5 px-4 text-sm font-bold text-white shadow-sm transition"
-          >
-            {syncStatus.running ? (
+          {syncStatus.running ? (
+            <button
+              type="button"
+              onClick={onCancelSync}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-stone-900 hover:bg-stone-800 py-3.5 px-4 text-sm font-bold text-white shadow-sm transition"
+            >
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-            ) : (
+              Cancel Sync ({Math.round(syncStatus.percent)}%)
+            </button>
+          ) : (
+            <button
+              onClick={onStartGooglePhotosSync}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D95D39] hover:bg-[#c54f2d] active:scale-[0.99] py-3.5 px-4 text-sm font-bold text-white shadow-sm transition"
+            >
               <GooglePhotosIcon className="w-4 h-4 shrink-0 bg-white rounded-full p-0.5" />
-            )}
-            {syncStatus.running
-              ? `Syncing (${Math.round(syncStatus.percent)}%)...`
-              : googlePhotosConnected
-              ? 'Sync Clothes from Google Photos'
-              : 'Connect Google Photos'}
-          </button>
+              {googlePhotosConnected ? 'Sync Clothes from Google Photos' : 'Connect Google Photos'}
+            </button>
+          )}
 
           <button
             type="button"

@@ -4,7 +4,7 @@ import { createFallbackWeather, deriveSeasonFromWeather } from '../weather';
 import { buildSampleWardrobe } from '../sampleWardrobe';
 import { classifyRgb, scoreColorHarmony } from '../color';
 import { summarizeTelemetryByGeneration } from '../telemetry';
-import { cosineSimilarity } from '../faceFilter';
+import { computeOutfitCropBox, cosineSimilarity } from '../faceFilter';
 import type { TelemetryEvent } from '../../types';
 
 describe('FitFlash Core Engine', () => {
@@ -127,5 +127,15 @@ describe('FitFlash Core Engine', () => {
     const c = [-0.3, 0.4, -0.2, 0.1];
     expect(cosineSimilarity(a, b)).toBeGreaterThan(0.95);
     expect(cosineSimilarity(a, c)).toBeLessThan(0.2);
+  });
+
+  it('computes a below-face outfit crop box and skips tight headshots', () => {
+    const fullBody = computeOutfitCropBox({ x: 160, y: 40, width: 80, height: 90 }, 400, 600);
+    expect(fullBody).not.toBeNull();
+    expect(fullBody!.y).toBeGreaterThan(130);
+    expect(fullBody!.height).toBeGreaterThan(400);
+
+    const headshot = computeOutfitCropBox({ x: 80, y: 40, width: 160, height: 180 }, 320, 260);
+    expect(headshot).toBeNull();
   });
 });
