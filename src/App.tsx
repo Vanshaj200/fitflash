@@ -279,8 +279,7 @@ export function App() {
         imported: 0,
         skipped: 0,
         isError: true,
-        message:
-          'Google Photos sign-in needs the app owner to set VITE_GOOGLE_CLIENT_ID in .env.local. Use "Pick Multiple Photos from Device" below for now.',
+        message: 'Google Photos sync is not activated yet. You can pick photos from your device below.',
       });
       return;
     }
