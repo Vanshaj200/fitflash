@@ -1,0 +1,182 @@
+{
+  "package.json": {
+    "mtime": 1796923330.6196747,
+    "seen": 1796926153.0313199,
+    "ast_hash": "d86564e88145628a724a288e1b57ddd3",
+    "semantic_hash": "d86564e88145628a724a288e1b57ddd3"
+  },
+  "src/App.tsx": {
+    "mtime": 1796925748.401382,
+    "seen": 1796926153.0313199,
+    "ast_hash": "6f31d6e891b258fa5c4dadabea05743a",
+    "semantic_hash": "6f31d6e891b258fa5c4dadabea05743a"
+  },
+  "src/components/AdminDashboardModal.tsx": {
+    "mtime": 1796924647.5860093,
+    "seen": 1796926153.0313199,
+    "ast_hash": "ac1ec3d16858bd97fc5cdfcaa9b9ac77",
+    "semantic_hash": "ac1ec3d16858bd97fc5cdfcaa9b9ac77"
+  },
+  "src/components/AllowOnDeviceBanner.tsx": {
+    "mtime": 1796924695.5965083,
+    "seen": 1796926153.0313199,
+    "ast_hash": "0934e27e7587bc32c72193a70f7859db",
+    "semantic_hash": "0934e27e7587bc32c72193a70f7859db"
+  },
+  "src/components/ClosetView.tsx": {
+    "mtime": 1796925122.8071885,
+    "seen": 1796926153.0313199,
+    "ast_hash": "c7881e6525217f1feb4738a731192f4c",
+    "semantic_hash": "c7881e6525217f1feb4738a731192f4c"
+  },
+  "src/components/GooglePhotosIcon.tsx": {
+    "mtime": 1796925121.8159719,
+    "seen": 1796926153.0313199,
+    "ast_hash": "5e07e089a5d915e560489ef30faa136e",
+    "semantic_hash": "5e07e089a5d915e560489ef30faa136e"
+  },
+  "src/components/GooglePhotosModal.tsx": {
+    "mtime": 1796925525.1103773,
+    "seen": 1796926153.0313199,
+    "ast_hash": "590eb46d626f64a80c3d3f283133ff22",
+    "semantic_hash": "590eb46d626f64a80c3d3f283133ff22"
+  },
+  "src/components/StylistView.tsx": {
+    "mtime": 1796924454.8549957,
+    "seen": 1796926153.0313199,
+    "ast_hash": "7e3db8ddf924611b51f85748ad036cfc",
+    "semantic_hash": "7e3db8ddf924611b51f85748ad036cfc"
+  },
+  "src/lib/__tests__/recommender.test.ts": {
+    "mtime": 1796924856.2763457,
+    "seen": 1796926153.0313199,
+    "ast_hash": "400292c49102f52b3d108e35f2f4dcd7",
+    "semantic_hash": "400292c49102f52b3d108e35f2f4dcd7"
+  },
+  "src/lib/color.ts": {
+    "mtime": 1796923378.8455744,
+    "seen": 1796926153.0313199,
+    "ast_hash": "a9aee9c48ae1f2b1b6511cb1ee39aa48",
+    "semantic_hash": "a9aee9c48ae1f2b1b6511cb1ee39aa48"
+  },
+  "src/lib/db.ts": {
+    "mtime": 1796924678.8853104,
+    "seen": 1796926153.0313199,
+    "ast_hash": "b59dc8acb080343d3d52b93b0d931712",
+    "semantic_hash": "b59dc8acb080343d3d52b93b0d931712"
+  },
+  "src/lib/faceFilter.ts": {
+    "mtime": 1796924829.51095,
+    "seen": 1796926153.0313199,
+    "ast_hash": "7177a1a722a4b1891e6d912fe113b523",
+    "semantic_hash": "7177a1a722a4b1891e6d912fe113b523"
+  },
+  "src/lib/googlePhotos.ts": {
+    "mtime": 1796925524.7384195,
+    "seen": 1796926153.0313199,
+    "ast_hash": "3cdbc4495611f91831c7cc1e0e0f61cd",
+    "semantic_hash": "3cdbc4495611f91831c7cc1e0e0f61cd"
+  },
+  "src/lib/recommender.ts": {
+    "mtime": 1796923754.494953,
+    "seen": 1796926153.0313199,
+    "ast_hash": "716d371ef4455f9432d9c94c16aaf00b",
+    "semantic_hash": "716d371ef4455f9432d9c94c16aaf00b"
+  },
+  "src/lib/sampleWardrobe.ts": {
+    "mtime": 1796924503.1467857,
+    "seen": 1796926153.0313199,
+    "ast_hash": "5da6f2165b1b4acbc6134c7c15f97fae",
+    "semantic_hash": "5da6f2165b1b4acbc6134c7c15f97fae"
+  },
+  "src/lib/tagger.ts": {
+    "mtime": 1796923490.671475,
+    "seen": 1796926153.0313199,
+    "ast_hash": "f6be6f373c0a781324fd4b781262c363",
+    "semantic_hash": "f6be6f373c0a781324fd4b781262c363"
+  },
+  "src/lib/telemetry.ts": {
+    "mtime": 1796923411.4914198,
+    "seen": 1796926153.0313199,
+    "ast_hash": "4fd4025ca3ce389df6e3be6c8ea27c93",
+    "semantic_hash": "4fd4025ca3ce389df6e3be6c8ea27c93"
+  },
+  "src/lib/weather.ts": {
+    "mtime": 1796923411.1772666,
+    "seen": 1796926153.0313199,
+    "ast_hash": "390b81e079f8d6ab56a86778fd746d8f",
+    "semantic_hash": "390b81e079f8d6ab56a86778fd746d8f"
+  },
+  "src/main.tsx": {
+    "mtime": 1796923571.0970368,
+    "seen": 1796926153.0313199,
+    "ast_hash": "e7f0b28d6fafc62b3bcdb6e3b779ed6a",
+    "semantic_hash": "e7f0b28d6fafc62b3bcdb6e3b779ed6a"
+  },
+  "src/types.ts": {
+    "mtime": 1796924829.1462011,
+    "seen": 1796926153.0313199,
+    "ast_hash": "95605b44350c409b17a7432be57f0034",
+    "semantic_hash": "95605b44350c409b17a7432be57f0034"
+  },
+  "src/vite-env.d.ts": {
+    "mtime": 1796923606.2676764,
+    "seen": 1796926153.0313199,
+    "ast_hash": "0352474ba2918efe13895edbc3780d94",
+    "semantic_hash": "0352474ba2918efe13895edbc3780d94"
+  },
+  "src/workers/tagger.worker.ts": {
+    "mtime": 1796923489.7291894,
+    "seen": 1796926153.0313199,
+    "ast_hash": "57aece3828710bb34523f6b1c3d26e76",
+    "semantic_hash": "57aece3828710bb34523f6b1c3d26e76"
+  },
+  "tsconfig.json": {
+    "mtime": 1796923330.763522,
+    "seen": 1796926153.0313199,
+    "ast_hash": "842f24a7a00e9c34f59f1de2c9891959",
+    "semantic_hash": "842f24a7a00e9c34f59f1de2c9891959"
+  },
+  "vite.config.ts": {
+    "mtime": 1796925122.1575243,
+    "seen": 1796926153.0313199,
+    "ast_hash": "1f63450db1b900722458cc8157c0e524",
+    "semantic_hash": "1f63450db1b900722458cc8157c0e524"
+  },
+  "worker/telemetry-worker.ts": {
+    "mtime": 1796924492.1042693,
+    "seen": 1796926153.0313199,
+    "ast_hash": "e391e3ab6e7ebee75a754d752ac70a7c",
+    "semantic_hash": "e391e3ab6e7ebee75a754d752ac70a7c"
+  },
+  "README.md": {
+    "mtime": 1796924706.653672,
+    "seen": 1796926153.0313199,
+    "ast_hash": "3d736f839ac5d1a51be6930c47a675c4",
+    "semantic_hash": "3d736f839ac5d1a51be6930c47a675c4"
+  },
+  "chats.md": {
+    "mtime": 1796925536.3767006,
+    "seen": 1796926153.0313199,
+    "ast_hash": "a61fbf6d6fc792d1d91ac45eec68611a",
+    "semantic_hash": "a61fbf6d6fc792d1d91ac45eec68611a"
+  },
+  "index.html": {
+    "mtime": 1796924453.8603964,
+    "seen": 1796926153.0313199,
+    "ast_hash": "70ab1b15cb7344f6194e3a7efd0a59cb",
+    "semantic_hash": "70ab1b15cb7344f6194e3a7efd0a59cb"
+  },
+  "instructions-and-plan.md": {
+    "mtime": 1796924707.3550315,
+    "seen": 1796926153.0313199,
+    "ast_hash": "3a673d5c833efff2d7500d5b8498d6f4",
+    "semantic_hash": "3a673d5c833efff2d7500d5b8498d6f4"
+  },
+  "public/icon.svg": {
+    "mtime": 1796924491.067622,
+    "seen": 1796926153.0313199,
+    "ast_hash": "151d5918671e2bb39c9b2578d7e3f220",
+    "semantic_hash": "151d5918671e2bb39c9b2578d7e3f220"
+  }
+}

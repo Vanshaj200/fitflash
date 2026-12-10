@@ -3,6 +3,61 @@ const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | unde
 const TOKEN_STORAGE_KEY = 'fitflash_gp_token';
 const TOKEN_EXP_STORAGE_KEY = 'fitflash_gp_token_exp';
 
+interface TokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+}
+
+interface GoogleAccountsOAuth2 {
+  initTokenClient: (config: {
+    client_id: string;
+    scope: string;
+    prompt?: string;
+    callback: (resp: TokenResponse) => void;
+    error_callback?: (err: { type?: string; message?: string }) => void;
+  }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+}
+
+declare global {
+  interface Window {
+    google?: { accounts?: { oauth2?: GoogleAccountsOAuth2 } };
+  }
+}
+
+let gsiLoadPromise: Promise<void> | null = null;
+
+function loadGsiScript(): Promise<void> {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (gsiLoadPromise) return gsiLoadPromise;
+
+  gsiLoadPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In')), {
+        once: true,
+      });
+      // In case script already loaded before listener attached
+      setTimeout(() => {
+        if (window.google?.accounts?.oauth2) resolve();
+      }, 400);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Failed to load Google Sign-In'));
+    document.head.appendChild(script);
+  });
+  return gsiLoadPromise;
+}
+
 export function isGooglePhotosConfigured(): boolean {
   return GOOGLE_CLIENT_ID.length > 0;
 }
@@ -18,76 +73,56 @@ export function getSavedGooglePhotosToken(): string | null {
 }
 
 /**
- * Parse OAuth 2.0 redirect callback hash (`#access_token=...&state=google_photos_oauth`)
- * when Google redirects the user back after clicking Allow.
+ * Request Google Photos access via Google Identity Services (`initTokenClient`),
+ * which validates against Authorized JavaScript Origins and avoids redirect_uri_mismatch.
  */
-export function consumeGoogleOAuthRedirectCallback(): {
-  connected: boolean;
-  error?: string;
-} {
-  if (typeof window === 'undefined' || !window.location.hash) {
-    return { connected: false };
-  }
+export async function requestGooglePhotosToken(): Promise<string> {
+  const existing = getSavedGooglePhotosToken();
+  if (existing) return existing;
 
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  if (params.get('state') !== 'google_photos_oauth') {
-    return { connected: false };
-  }
-
-  // Clean token fragment from address bar
-  window.history.replaceState(null, '', window.location.pathname + window.location.search);
-
-  const err = params.get('error');
-  if (err) {
-    return { connected: false, error: 'Google Photos permission was canceled.' };
-  }
-
-  const token = params.get('access_token');
-  const expiresIn = Number(params.get('expires_in') ?? '3600');
-  if (!token) {
-    return { connected: false };
-  }
-
-  sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  sessionStorage.setItem(TOKEN_EXP_STORAGE_KEY, String(Date.now() + expiresIn * 1000));
-  return { connected: true };
-}
-
-/**
- * Standard OAuth 2.0 browser redirect to Google's consent screen.
- * User picks their Google account -> clicks Allow -> redirects right back to this app.
- */
-export function redirectToGooglePhotosAuth(): void {
   if (!GOOGLE_CLIENT_ID) {
-    throw new Error('Google Photos sign-in is not configured on this preview yet.');
+    throw new Error('Google Photos sync is not activated yet.');
   }
 
-  const redirectUri = `${window.location.origin}/`;
-  const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
-  authUrl.searchParams.set('redirect_uri', redirectUri);
-  authUrl.searchParams.set('response_type', 'token');
-  authUrl.searchParams.set('scope', PICKER_SCOPE);
-  authUrl.searchParams.set('include_granted_scopes', 'true');
-  authUrl.searchParams.set('state', 'google_photos_oauth');
-  authUrl.searchParams.set('prompt', 'select_account');
+  if (!window.google?.accounts?.oauth2) {
+    await loadGsiScript();
+  }
+  const oauth2 = window.google?.accounts?.oauth2;
+  if (!oauth2) {
+    throw new Error('Google Sign-In could not initialize. Please disable popup blockers and retry.');
+  }
 
-  window.location.assign(authUrl.toString());
+  return new Promise((resolve, reject) => {
+    const client = oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: PICKER_SCOPE,
+      callback: (resp) => {
+        if (resp.error || !resp.access_token) {
+          reject(new Error(resp.error ?? 'Google Photos permission was canceled.'));
+          return;
+        }
+        const expiresIn = Number(resp.expires_in ?? 3600);
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, resp.access_token);
+        sessionStorage.setItem(TOKEN_EXP_STORAGE_KEY, String(Date.now() + expiresIn * 1000));
+        resolve(resp.access_token);
+      },
+      error_callback: (err) => {
+        reject(new Error(err.message ?? 'Google sign-in popup was closed or blocked.'));
+      },
+    });
+    client.requestAccessToken({ prompt: 'select_account' });
+  });
 }
 
 /**
- * Launch Google Photos Picker session using the granted OAuth access token
- * so the user can select their clothes and import them in the background.
+ * Authorize (if needed) and open Google Photos Picker so the user can select clothes
+ * for background face-filtered import.
  */
 export async function pickClothesFromGooglePhotos(
   onStatus?: (msg: string) => void
 ): Promise<File[]> {
-  const token = getSavedGooglePhotosToken();
-  if (!token) {
-    redirectToGooglePhotosAuth();
-    return [];
-  }
-
+  onStatus?.('Connecting to your Google account...');
+  const token = await requestGooglePhotosToken();
   onStatus?.('Opening Google Photos...');
 
   const sessionRes = await fetch('https://photospicker.googleapis.com/v1/sessions', {
@@ -101,8 +136,8 @@ export async function pickClothesFromGooglePhotos(
 
   if (sessionRes.status === 401) {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    redirectToGooglePhotosAuth();
-    return [];
+    const freshToken = await requestGooglePhotosToken();
+    return fetchWithSession(freshToken, onStatus);
   }
 
   if (!sessionRes.ok) {
@@ -113,7 +148,30 @@ export async function pickClothesFromGooglePhotos(
     id: string;
     pickerUri: string;
   };
+  return pollAndDownloadPicker(session, token, onStatus);
+}
 
+async function fetchWithSession(token: string, onStatus?: (msg: string) => void): Promise<File[]> {
+  const sessionRes = await fetch('https://photospicker.googleapis.com/v1/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({}),
+  });
+  if (!sessionRes.ok) {
+    throw new Error(`Could not open Google Photos (${sessionRes.status}).`);
+  }
+  const session = (await sessionRes.json()) as { id: string; pickerUri: string };
+  return pollAndDownloadPicker(session, token, onStatus);
+}
+
+async function pollAndDownloadPicker(
+  session: { id: string; pickerUri: string },
+  token: string,
+  onStatus?: (msg: string) => void
+): Promise<File[]> {
   const popup = window.open(session.pickerUri, 'fitflash-google-photos', 'width=480,height=720');
   onStatus?.('Select your clothing photos in Google Photos...');
 
