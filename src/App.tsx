@@ -23,7 +23,13 @@ import {
 import { createFallbackWeather, getWeatherFast } from './lib/weather';
 import { buildSampleWardrobe } from './lib/sampleWardrobe';
 import { processAndTagPhoto, taggerService, type ModelStatus } from './lib/tagger';
-import { isGooglePhotosConfigured, pickClothesFromGooglePhotos } from './lib/googlePhotos';
+import {
+  consumeGoogleOAuthRedirectCallback,
+  getSavedGooglePhotosToken,
+  isGooglePhotosConfigured,
+  pickClothesFromGooglePhotos,
+  redirectToGooglePhotosAuth,
+} from './lib/googlePhotos';
 import { matchesUserFaceOrFallback } from './lib/faceFilter';
 import { trackGarmentCataloged, trackOutfitChosen } from './lib/telemetry';
 import { AllowOnDeviceBanner } from './components/AllowOnDeviceBanner';
@@ -90,22 +96,53 @@ export function App() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
 
     (async () => {
+      const oauthCallback = consumeGoogleOAuthRedirectCallback();
+
       const [loadedGarments, loadedPrefs, loadedEvents] = await Promise.all([
         getAllGarments(),
         getPreferences(),
         getAllTelemetryEvents(),
       ]);
 
-      setGarments(loadedGarments);
-      setPrefs(loadedPrefs);
-      setEvents(loadedEvents);
-      setSetupOpen(!loadedPrefs.modelAllowed);
+      let nextPrefs = loadedPrefs;
+      if (oauthCallback.connected && !loadedPrefs.googlePhotosConnected) {
+        nextPrefs = { ...loadedPrefs, googlePhotosConnected: true };
+        void savePreferences(nextPrefs);
+      }
 
-      if (loadedPrefs.modelAllowed) {
+      setGarments(loadedGarments);
+      setPrefs(nextPrefs);
+      setEvents(loadedEvents);
+      setSetupOpen(!nextPrefs.modelAllowed);
+
+      if (oauthCallback.connected) {
+        setShowPhotosModal(true);
+        setSyncStatus({
+          running: false,
+          processed: 0,
+          total: 0,
+          imported: 0,
+          skipped: 0,
+          message: 'Google Photos connected! Tap Sync Clothes to import.',
+        });
+      } else if (oauthCallback.error) {
+        setShowPhotosModal(true);
+        setSyncStatus({
+          running: false,
+          processed: 0,
+          total: 0,
+          imported: 0,
+          skipped: 0,
+          isError: true,
+          message: oauthCallback.error,
+        });
+      }
+
+      if (nextPrefs.modelAllowed) {
         taggerService.initModel();
       }
 
-      const w = await getWeatherFast(loadedPrefs.cityQuery, (fresh) => {
+      const w = await getWeatherFast(nextPrefs.cityQuery, (fresh) => {
         setWeather(fresh);
       });
       setWeather(w);
@@ -242,8 +279,20 @@ export function App() {
         imported: 0,
         skipped: 0,
         isError: true,
-        message: 'Paste your Google OAuth Client ID above (with Google Photos Picker API enabled) to connect.',
+        message:
+          'Google Photos sign-in needs the app owner to set VITE_GOOGLE_CLIENT_ID in .env.local. Use "Pick Multiple Photos from Device" below for now.',
       });
+      return;
+    }
+
+    if (!getSavedGooglePhotosToken()) {
+      setSyncStatus((prev) => ({
+        ...prev,
+        running: true,
+        isError: false,
+        message: 'Redirecting to Google sign-in...',
+      }));
+      redirectToGooglePhotosAuth();
       return;
     }
 
@@ -252,7 +301,7 @@ export function App() {
         ...prev,
         running: true,
         isError: false,
-        message: 'Opening Google Photos sign-in...',
+        message: 'Opening Google Photos...',
       }));
       const files = await pickClothesFromGooglePhotos((msg) => {
         setSyncStatus((prev) => ({ ...prev, running: true, isError: false, message: msg }));

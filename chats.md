@@ -116,3 +116,11 @@
 **Assistant Changes:**
 - Placed the optional Google Photos icon button in the sticky top header bar next to `+ Add Clothes` (and wired `GooglePhotosModal` with a local-only reference selfie option).
 - Added `src/lib/faceFilter.ts` (`FaceDetector` + luma patch similarity) and `runBackgroundGoogleSync` in `src/App.tsx` to filter and tag imported clothes asynchronously without blocking the UI.
+
+## Turn 12 — Standard OAuth Redirect Flow (Zero Client ID UI for Users)
+**User:**
+- Emphasized that end-users must never see or enter a `Google OAuth Client ID`—clicking **Connect Google Photos** should redirect directly to Google's account/permission page (`Allow`), then redirect right back to the website.
+
+**Assistant Changes:**
+- Removed the manual Client ID input form completely from `GooglePhotosModal.tsx`.
+- Implemented standard OAuth 2.0 redirect flow (`accounts.google.com/o/oauth2/v2/auth` -> callback `#access_token=...` parsing in `consumeGoogleOAuthRedirectCallback`) in `src/lib/googlePhotos.ts` and `src/App.tsx`, reading the single app-level `VITE_GOOGLE_CLIENT_ID` from `.env.local` (documented in `.env.example`).
