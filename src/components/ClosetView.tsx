@@ -15,6 +15,14 @@ interface Props {
 }
 
 const SEASONS: Season[] = ['summer', 'winter', 'spring', 'rainy'];
+const LAYER_BADGES: Record<LayerSlot, string> = {
+  base_top: 'Top',
+  mid_layer: 'Sweater',
+  outerwear: 'Jacket',
+  bottom: 'Bottom',
+  one_piece: 'Outfit',
+  footwear: 'Shoes',
+};
 const LAYERS: { id: LayerSlot; label: string }[] = [
   { id: 'base_top', label: 'Top / Shirt' },
   { id: 'mid_layer', label: 'Sweater / Hoodie' },
@@ -46,12 +54,18 @@ export function ClosetView({
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const [seasonFilter, setSeasonFilter] = useState<'all' | Season>('all');
+  const [layerFilter, setLayerFilter] = useState<'all' | 'tops' | 'bottoms' | 'outer' | 'shoes'>('all');
   const [editing, setEditing] = useState<Garment | null>(null);
 
-  const filtered =
-    seasonFilter === 'all'
-      ? garments
-      : garments.filter((g) => g.seasons.includes(seasonFilter));
+  const filtered = garments.filter((g) => {
+    const seasonOk = seasonFilter === 'all' || g.seasons.includes(seasonFilter);
+    if (!seasonOk) return false;
+    if (layerFilter === 'all') return true;
+    if (layerFilter === 'tops') return g.layer === 'base_top' || g.layer === 'mid_layer' || g.layer === 'one_piece';
+    if (layerFilter === 'bottoms') return g.layer === 'bottom';
+    if (layerFilter === 'outer') return g.layer === 'outerwear';
+    return g.layer === 'footwear';
+  });
 
   const toggleSeasonOnEdit = (s: Season) => {
     if (!editing) return;
@@ -148,6 +162,30 @@ export function ClosetView({
             + Samples
           </button>
         </div>
+
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+          {(
+            [
+              { id: 'all', label: 'All Items' },
+              { id: 'tops', label: 'Tops' },
+              { id: 'bottoms', label: 'Bottoms' },
+              { id: 'outer', label: 'Jackets' },
+              { id: 'shoes', label: 'Shoes' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setLayerFilter(f.id)}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${
+                layerFilter === f.id
+                  ? 'bg-orange-100 text-[#B84523] border border-orange-200'
+                  : 'bg-stone-50 text-stone-600 border border-stone-200/80'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Garment Grid */}
@@ -164,6 +202,9 @@ export function ClosetView({
                 style={{ backgroundColor: g.colorHex }}
                 title={g.colorName}
               />
+              <span className="absolute top-2.5 right-2.5 rounded-full bg-white/90 backdrop-blur-xs border border-stone-200/80 px-2 py-0.5 text-[10px] font-bold text-stone-800 shadow-2xs">
+                {LAYER_BADGES[g.layer]}
+              </span>
             </div>
 
             <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">

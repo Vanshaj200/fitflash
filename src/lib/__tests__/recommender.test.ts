@@ -5,6 +5,7 @@ import { buildSampleWardrobe } from '../sampleWardrobe';
 import { classifyRgb, scoreColorHarmony } from '../color';
 import { summarizeTelemetryByGeneration } from '../telemetry';
 import { computeOutfitCropBox, cosineSimilarity } from '../faceFilter';
+import { detectBottomSilhouetteHint } from '../tagger';
 import type { TelemetryEvent } from '../../types';
 
 describe('FitFlash Core Engine', () => {
@@ -137,5 +138,34 @@ describe('FitFlash Core Engine', () => {
 
     const headshot = computeOutfitCropBox({ x: 80, y: 40, width: 160, height: 180 }, 320, 260);
     expect(headshot).toBeNull();
+  });
+
+  it('detects pants silhouette via lower leg gap when background is clean', () => {
+    const w = 32;
+    const h = 32;
+    const data = new Uint8ClampedArray(w * h * 4);
+    // White background everywhere
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      data[i + 3] = 255;
+    }
+    const paint = (x0: number, x1: number, y0: number, y1: number) => {
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const idx = (y * w + x) * 4;
+          data[idx] = 25;
+          data[idx + 1] = 45;
+          data[idx + 2] = 90;
+        }
+      }
+    };
+    // Waistband + two distinct pant legs
+    paint(9, 23, 3, 14);
+    paint(8, 13, 14, 30);
+    paint(19, 24, 14, 30);
+
+    expect(detectBottomSilhouetteHint(data, w, h)).toBe(true);
   });
 });

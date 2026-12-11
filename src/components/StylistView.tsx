@@ -285,8 +285,15 @@ export function StylistView({
           </div>
 
           {recommendations.length === 0 ? (
-            <div className="rounded-3xl border border-stone-200 bg-white p-5 text-sm text-stone-600">
-              Add a couple more tops, bottoms, or dresses to see outfit combinations here.
+            <div className="rounded-3xl border border-stone-200 bg-white p-5 text-sm text-stone-600 space-y-1">
+              <p className="font-semibold text-stone-800">
+                Need at least 1 Top + 1 Bottom (or 1 Dress) to pair an outfit.
+              </p>
+              <p className="text-xs text-stone-500">
+                Currently matched for this profile:{' '}
+                {garments.filter((g) => g.layer === 'base_top').length} Tops,{' '}
+                {garments.filter((g) => g.layer === 'bottom').length} Bottoms. Check My Closet to adjust an item&apos;s Type if needed.
+              </p>
             </div>
           ) : (
             recommendations.map((outfit) => {

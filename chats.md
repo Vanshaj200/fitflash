@@ -147,3 +147,12 @@
 
 **Assistant Changes:**
 - Added cached reference-face extraction + instant `<5 ms` Canvas below-face outfit cropping (`computeOutfitCropBox` + `cropFileToOutfit`) in `src/lib/faceFilter.ts` and `src/App.tsx`, adding virtually zero latency while focusing thumbnails and garment classification directly on the outfit.
+
+## Turn 16 — Zero-Shot Fashion CLIP Classifier & Top/Bottom Pairing Fix
+**User:**
+- Reported that uploaded top & bottom photos weren't pairing properly (`mobilevit-small` ImageNet labels lacked general pants/shirt categories and defaulted unmatched items to `t-shirt`).
+
+**Assistant Changes:**
+- Upgraded `src/workers/tagger.worker.ts` from ImageNet `mobilevit-small` to zero-shot fashion classification (`Xenova/clip-vit-base-patch32`, `dtype: 'q8'`) with explicit clothing prompts (`t-shirt`, `shirt`, `sweater`, `jacket`, `rain jacket`, `jeans`, `trousers`, `shorts`, `dress`, `sneakers`, `boots`).
+- Added auto-initialization and background re-classification (`reclassifyGarmentWithAI`) in `src/lib/tagger.ts` and `src/App.tsx` so early uploads upgrade once CLIP loads, plus `<1 ms` leg-gap silhouette heuristics (`detectBottomSilhouetteHint`).
+- Added clear `Top` / `Bottom` / `Jacket` / `Shoes` badges + layer filters in `ClosetView.tsx` and explicit pairing guidance in `StylistView.tsx`.

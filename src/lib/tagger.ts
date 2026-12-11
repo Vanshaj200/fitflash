@@ -84,7 +84,7 @@ class OnDeviceTaggerService {
 
   initModel(): void {
     if (this.status.state === 'downloading' || this.status.state === 'ready') return;
-    this.emit({ state: 'downloading', progress: 5, detail: 'Initializing ONNX worker...' });
+    this.emit({ state: 'downloading', progress: 5, detail: 'Initializing clothing AI...' });
     const worker = this.ensureWorker();
     worker.postMessage({ type: 'init' });
   }
@@ -100,7 +100,7 @@ class OnDeviceTaggerService {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
         reject(new Error('Worker timeout'));
-      }, 10000);
+      }, 45000);
 
       this.pending.set(requestId, {
         resolve: (res) => {
@@ -119,10 +119,108 @@ class OnDeviceTaggerService {
 
 export const taggerService = new OnDeviceTaggerService();
 
+/**
+ * Lightweight <1 ms silhouette hint on Canvas ImageData:
+ * Looks for a vertical leg-split in the bottom half (pants/jeans) vs wide upper shoulders (tops).
+ */
+export function detectBottomSilhouetteHint(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number
+): boolean {
+  if (width < 16 || height < 16) return false;
+  // Estimate background RGB from the 4 corners
+  const cornerCoords = [
+    [1, 1],
+    [width - 2, 1],
+    [1, height - 2],
+    [width - 2, height - 2],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of cornerCoords) {
+    const idx = (cy * width + cx) * 4;
+    bgR += data[idx];
+    bgG += data[idx + 1];
+    bgB += data[idx + 2];
+  }
+  bgR /= 4;
+  bgG /= 4;
+  bgB /= 4;
+
+  const isForeground = (x: number, y: number) => {
+    const idx = (y * width + x) * 4;
+    if (data[idx + 3] < 128) return false;
+    const dist =
+      Math.abs(data[idx] - bgR) +
+      Math.abs(data[idx + 1] - bgG) +
+      Math.abs(data[idx + 2] - bgB);
+    return dist > 48;
+  };
+
+  let upperSpanSum = 0;
+  let upperRows = 0;
+  for (let y = Math.floor(height * 0.15); y < Math.floor(height * 0.35); y += 2) {
+    let minX = width;
+    let maxX = -1;
+    for (let x = 0; x < width; x += 2) {
+      if (isForeground(x, y)) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+    if (maxX > minX) {
+      upperSpanSum += (maxX - minX) / width;
+      upperRows++;
+    }
+  }
+
+  // Check center vertical column in bottom 30% for gap between pant legs
+  let lowerLegGapCount = 0;
+  let lowerTotalRows = 0;
+  const centerStart = Math.floor(width * 0.45);
+  const centerEnd = Math.floor(width * 0.55);
+
+  for (let y = Math.floor(height * 0.65); y < Math.floor(height * 0.9); y += 2) {
+    let leftFg = false;
+    let rightFg = false;
+    let centerFg = false;
+    for (let x = Math.floor(width * 0.15); x < Math.floor(width * 0.4); x += 2) {
+      if (isForeground(x, y)) {
+        leftFg = true;
+        break;
+      }
+    }
+    for (let x = Math.floor(width * 0.6); x < Math.floor(width * 0.85); x += 2) {
+      if (isForeground(x, y)) {
+        rightFg = true;
+        break;
+      }
+    }
+    for (let x = centerStart; x <= centerEnd; x += 2) {
+      if (isForeground(x, y)) {
+        centerFg = true;
+        break;
+      }
+    }
+    lowerTotalRows++;
+    if (leftFg && rightFg && !centerFg) {
+      lowerLegGapCount++;
+    }
+  }
+
+  const avgUpperSpan = upperRows > 0 ? upperSpanSum / upperRows : 0.5;
+  const legGapRatio = lowerTotalRows > 0 ? lowerLegGapCount / lowerTotalRows : 0;
+
+  return legGapRatio >= 0.35 && avgUpperSpan < 0.7;
+}
+
 function heuristicFromFileAndShape(
   fileName: string,
   width: number,
-  height: number
+  height: number,
+  imgData?: Uint8ClampedArray
 ): {
   category: string;
   layer: LayerSlot;
@@ -156,13 +254,22 @@ function heuristicFromFileAndShape(
       occasions: ['casual', 'work'],
     };
   }
-  if (n.includes('jean') || n.includes('pant') || n.includes('trouser') || n.includes('lower') || n.includes('chino') || n.includes('short')) {
+  if (
+    n.includes('jean') ||
+    n.includes('pant') ||
+    n.includes('trouser') ||
+    n.includes('lower') ||
+    n.includes('chino') ||
+    n.includes('short') ||
+    n.includes('bottom') ||
+    n.includes('jogger')
+  ) {
     const isShort = n.includes('short');
     const isDenim = n.includes('jean');
     return {
       category: isShort ? 'shorts' : isDenim ? 'jeans' : 'trousers',
       layer: 'bottom',
-      material: isDenim ? 'denim' : n.includes('lower') ? 'fleece' : 'cotton',
+      material: isDenim ? 'denim' : n.includes('lower') || n.includes('jogger') ? 'fleece' : 'cotton',
       warmth: isShort ? 1 : n.includes('lower') || isDenim ? 2 : 1,
       waterResistant: false,
       seasons: isShort ? ['summer', 'spring'] : ['winter', 'spring', 'rainy'],
@@ -193,9 +300,11 @@ function heuristicFromFileAndShape(
     };
   }
 
-  // Aspect ratio cue when filename is generic (e.g. IMG_1234.jpg)
   const ratio = height / Math.max(1, width);
-  if (ratio > 1.45) {
+  const looksLikePants =
+    ratio > 1.25 || (imgData ? detectBottomSilhouetteHint(imgData, width, height) : false);
+
+  if (looksLikePants) {
     return {
       category: 'trousers',
       layer: 'bottom',
@@ -234,8 +343,34 @@ function capitalize(str: string): string {
 }
 
 /**
+ * Re-classify an existing garment using the CLIP worker once the model finishes loading.
+ */
+export async function reclassifyGarmentWithAI(garment: Garment): Promise<Garment | null> {
+  if (!taggerService.isModelReady()) return null;
+  try {
+    const res = await taggerService.classifyWithWorker(garment.imageDataUrl);
+    const name = `${garment.colorName} ${capitalize(res.material)} ${capitalize(res.category)}`;
+    return {
+      ...garment,
+      name,
+      layer: res.layer,
+      category: res.category,
+      material: res.material,
+      warmth: res.warmth,
+      waterResistant: res.waterResistant,
+      seasons: res.seasons,
+      occasions: res.occasions,
+      taggedBy: res.backend,
+      tagLatencyMs: res.latencyMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Compress photo on-device (Canvas -> WebP ~40KB), extract dominant color in <5ms,
- * and classify via ONNX worker if loaded (or instant local fallback).
+ * and classify via zero-shot CLIP worker if loaded (or instant local fallback).
  */
 export async function processAndTagPhoto(
   file: File,
@@ -265,16 +400,21 @@ export async function processAndTagPhoto(
   let classification: Omit<WorkerClassificationResult, 'backend' | 'latencyMs'>;
   let taggedBy: Garment['taggedBy'] = 'instant-local';
 
+  // Ensure the AI model starts warming up automatically on first upload
+  if (!taggerService.isModelReady()) {
+    taggerService.initModel();
+  }
+
   if (taggerService.isModelReady()) {
     try {
       const workerRes = await taggerService.classifyWithWorker(imageDataUrl);
       classification = workerRes;
       taggedBy = workerRes.backend;
     } catch {
-      classification = heuristicFromFileAndShape(file.name, targetW, targetH);
+      classification = heuristicFromFileAndShape(file.name, targetW, targetH, imgData.data);
     }
   } else {
-    classification = heuristicFromFileAndShape(file.name, targetW, targetH);
+    classification = heuristicFromFileAndShape(file.name, targetW, targetH, imgData.data);
   }
 
   const tagLatencyMs = Math.round(performance.now() - t0);

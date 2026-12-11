@@ -23,7 +23,12 @@ import {
 } from './lib/db';
 import { createFallbackWeather, getWeatherFast } from './lib/weather';
 import { buildSampleWardrobe } from './lib/sampleWardrobe';
-import { processAndTagPhoto, taggerService, type ModelStatus } from './lib/tagger';
+import {
+  processAndTagPhoto,
+  reclassifyGarmentWithAI,
+  taggerService,
+  type ModelStatus,
+} from './lib/tagger';
 import { isGooglePhotosConfigured, pickClothesFromGooglePhotos } from './lib/googlePhotos';
 import { extractFaceSignature, matchesUserFaceOrFallback } from './lib/faceFilter';
 import { trackGarmentCataloged, trackOutfitChosen } from './lib/telemetry';
@@ -58,6 +63,7 @@ async function compressSelfieToDataUrl(file: File): Promise<string> {
 export function App() {
   const globalUploadRef = useRef<HTMLInputElement>(null);
   const syncAbortRef = useRef<AbortController | null>(null);
+  const upgradeRanRef = useRef(false);
 
   const [tab, setTab] = useState<Tab>('today');
   const [garments, setGarments] = useState<Garment[]>([]);
@@ -84,7 +90,23 @@ export function App() {
   });
 
   useEffect(() => {
-    const unsub = taggerService.subscribe(setModelStatus);
+    const unsub = taggerService.subscribe((status) => {
+      setModelStatus(status);
+      if (status.state === 'ready' && !upgradeRanRef.current) {
+        upgradeRanRef.current = true;
+        void (async () => {
+          const all = await getAllGarments();
+          const pendingAi = all.filter((g) => g.taggedBy === 'instant-local');
+          for (const item of pendingAi) {
+            const upgraded = await reclassifyGarmentWithAI(item);
+            if (upgraded) {
+              await saveGarment(upgraded);
+              setGarments((prev) => prev.map((g) => (g.id === upgraded.id ? upgraded : g)));
+            }
+          }
+        })();
+      }
+    });
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
