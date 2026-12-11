@@ -1,5 +1,7 @@
 # FitFlash — Daily Outfit Helper (Mobile AI Wardrobe PWA)
 
+**Live App:** [https://fitflash.vercel.app/](https://fitflash.vercel.app/)
+
 FitFlash is a local-first, installable smartphone Progressive Web App (PWA) that catalogs your clothes on-device and recommends **strictly the Top 3 outfits** in milliseconds based on live weather, occasion, and personal vibe.
 
 ---
@@ -68,7 +70,7 @@ Set inside `.env.local` (never commit `.env.local` or any Client Secret):
   ```
 
 ### 4. Install as a Phone App (Mobile PWA)
-1. Open the hosted HTTPS URL (or local `--host` URL during testing) on your phone browser.
+1. Open **[https://fitflash.vercel.app/](https://fitflash.vercel.app/)** (or your local `--host` URL during testing) on your phone browser.
 2. **Android (Chrome):** Tap **Allow & Save to Phone** in Quick Setup and accept the install prompt (or use Chrome menu → **Add to Home screen**).
 3. **iPhone (Safari):** Tap **Share → Add to Home Screen**.
 
