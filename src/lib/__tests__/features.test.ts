@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { recommendTop3Outfits } from '../recommender';
 import { buildSampleWardrobe } from '../sampleWardrobe';
 import { createFallbackWeather, wmoCodeToLabel } from '../weather';
-import { extractDominantColorFromImageData } from '../color';
+import { classifyRgb, extractDominantColorFromImageData } from '../color';
 import { detectBottomSilhouetteHint, resolveClassificationWithSilhouette } from '../tagger';
 import { computeOutfitCropBox } from '../faceFilter';
 import worker from '../../../worker/telemetry-worker';
@@ -284,5 +284,33 @@ describe('FitFlash Full Feature & Edge Case Suite', () => {
     const adminJson = (await adminRes.json()) as { admin: string; batches: unknown[] };
     expect(adminJson.admin).toBe('vanshaj@outlook.in');
     expect(adminJson.batches).toHaveLength(1);
+  });
+
+  it('classifies shadowed white and pastel pink without Warm Beige drift', () => {
+    expect(classifyRgb(195, 198, 202).colorFamily).toBe('white');
+    expect(classifyRgb(225, 170, 175).colorFamily).toBe('pink');
+    expect(classifyRgb(235, 192, 196).colorFamily).toBe('pink');
+    expect(classifyRgb(214, 196, 168).colorFamily).toBe('beige');
+  });
+
+  it('extracts Warm Beige chinos on a medium gray studio background', () => {
+    const w = 128;
+    const h = 160;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const inWaist = y >= 20 && y < 65 && x >= 38 && x < 90;
+        const inLegs = y >= 65 && y < 140 && ((x >= 36 && x < 58) || (x >= 70 && x < 92));
+        const fg = inWaist || inLegs;
+        // Beige foreground (192, 178, 158) over gray background (182, 182, 182): L1 diff = 38 (>25, <45)
+        data[idx] = fg ? 192 : 182;
+        data[idx + 1] = fg ? 178 : 182;
+        data[idx + 2] = fg ? 158 : 182;
+        data[idx + 3] = 255;
+      }
+    }
+    const color = extractDominantColorFromImageData(data, w, h);
+    expect(color.colorFamily).toBe('beige');
   });
 });

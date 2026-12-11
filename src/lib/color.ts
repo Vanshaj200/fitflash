@@ -39,17 +39,37 @@ export function classifyRgb(r: number, g: number, b: number): {
   colorName: string;
   colorFamily: ColorFamily;
 } {
-  let best = COLOR_PALETTE[0];
-  let bestDist = Infinity;
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const chroma = maxC - minC;
+  const brightness = (r + g + b) / 3;
 
-  for (const ref of COLOR_PALETTE) {
-    const dr = r - ref.r;
-    const dg = g - ref.g;
-    const db = b - ref.b;
-    const dist = dr * dr + dg * dg + db * db;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = ref;
+  let best = COLOR_PALETTE[0];
+
+  // Low-chroma neutral pixels stay black/gray/white instead of drifting into Warm Beige under shadows.
+  if (chroma <= 18) {
+    if (brightness < 65) {
+      best = COLOR_PALETTE[0];
+    } else if (brightness > 185) {
+      best = COLOR_PALETTE[1];
+    } else {
+      best = COLOR_PALETTE[2];
+    }
+  } else if (r - g >= 18 && r - b >= 12 && b >= g - 10 && g >= 105 && r >= 150) {
+    // Pastel/light pink shirts have R > B >= G-10 with mid/high G, distinguishing them from warm beige (G > B) and deep red.
+    best = COLOR_PALETTE.find((c) => c.family === 'pink') ?? COLOR_PALETTE[9];
+  } else {
+    let bestDist = Infinity;
+
+    for (const ref of COLOR_PALETTE) {
+      const dr = r - ref.r;
+      const dg = g - ref.g;
+      const db = b - ref.b;
+      const dist = dr * dr + dg * dg + db * db;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = ref;
+      }
     }
   }
 
@@ -130,7 +150,7 @@ export function extractDominantColorFromImageData(
       allCount++;
 
       const bgDiff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
-      if (bgDiff > 45) {
+      if (bgDiff > 25) {
         addSample(fgBuckets, r, g, b);
         fgCount++;
       }

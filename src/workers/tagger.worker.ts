@@ -30,7 +30,7 @@ const CLOTHING_CANDIDATES: {
   result: Omit<WorkerClassificationResult, 'backend' | 'latencyMs' | 'confidence' | 'rawLabel'>;
 }[] = [
   {
-    prompt: 'upper body t-shirt or polo shirt',
+    prompt: 't-shirt',
     result: {
       category: 't-shirt',
       layer: 'base_top',
@@ -42,7 +42,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'button-up collared dress shirt or blouse',
+    prompt: 'button-up dress shirt',
     result: {
       category: 'shirt',
       layer: 'base_top',
@@ -54,7 +54,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'knit sweater, hoodie, or cardigan',
+    prompt: 'sweater or hoodie',
     result: {
       category: 'sweater',
       layer: 'mid_layer',
@@ -66,7 +66,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'jacket, blazer, or winter coat',
+    prompt: 'jacket or overcoat',
     result: {
       category: 'jacket',
       layer: 'outerwear',
@@ -78,7 +78,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'raincoat or trench coat',
+    prompt: 'rain jacket or waterproof windbreaker',
     result: {
       category: 'rain jacket',
       layer: 'outerwear',
@@ -90,7 +90,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pair of denim jeans',
+    prompt: 'denim jeans',
     result: {
       category: 'jeans',
       layer: 'bottom',
@@ -102,7 +102,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pair of trousers, pants, chinos, or sweatpants',
+    prompt: 'trousers or pants',
     result: {
       category: 'trousers',
       layer: 'bottom',
@@ -114,7 +114,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pair of shorts or skirt',
+    prompt: 'shorts or skirt',
     result: {
       category: 'shorts',
       layer: 'bottom',
@@ -126,7 +126,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'full length dress or jumpsuit',
+    prompt: 'dress',
     result: {
       category: 'dress',
       layer: 'one_piece',
@@ -138,7 +138,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pair of sneakers or running shoes',
+    prompt: 'sneakers or shoes',
     result: {
       category: 'sneakers',
       layer: 'footwear',
@@ -150,7 +150,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pair of leather boots',
+    prompt: 'leather boots',
     result: {
       category: 'boots',
       layer: 'footwear',
@@ -180,8 +180,9 @@ async function ensureClassifier(
     env.allowLocalModels = false;
     env.useBrowserCache = true;
 
-    const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
-    let backend: 'onnx-webgpu' | 'onnx-wasm' = hasWebGpu ? 'onnx-webgpu' : 'onnx-wasm';
+    // Run quantized CLIP strictly on WASM: @huggingface/transformers WebGPU JSEP + q8
+    // collapses image embeddings on desktop/mobile GPUs and predicts one class for all photos.
+    const backend: 'onnx-wasm' = 'onnx-wasm';
 
     const progressCb = (info: { status?: string; progress?: number; file?: string }) => {
       if (typeof info.progress === 'number') {
@@ -194,24 +195,13 @@ async function ensureClassifier(
       }
     };
 
-    try {
-      const fn = (await pipeline('zero-shot-image-classification', MODEL_ID, {
-        device: backend === 'onnx-webgpu' ? 'webgpu' : 'wasm',
-        dtype: 'q8',
-        progress_callback: progressCb,
-      })) as unknown as ZeroShotClassifier;
-      onProgress(100, 'Ready');
-      return { fn, backend };
-    } catch {
-      backend = 'onnx-wasm';
-      const fn = (await pipeline('zero-shot-image-classification', MODEL_ID, {
-        device: 'wasm',
-        dtype: 'q8',
-        progress_callback: progressCb,
-      })) as unknown as ZeroShotClassifier;
-      onProgress(100, 'Ready (WASM)');
-      return { fn, backend };
-    }
+    const fn = (await pipeline('zero-shot-image-classification', MODEL_ID, {
+      device: 'wasm',
+      dtype: 'q8',
+      progress_callback: progressCb,
+    })) as unknown as ZeroShotClassifier;
+    onProgress(100, 'Ready (WASM)');
+    return { fn, backend };
   })();
 
   try {
@@ -248,9 +238,7 @@ self.onmessage = async (event: MessageEvent) => {
       const { fn, backend } = await ensureClassifier((progress, status) => {
         self.postMessage({ type: 'progress', progress, status });
       });
-      const preds = await fn(msg.imageDataUrl, CANDIDATE_PROMPTS, {
-        hypothesis_template: 'A clothing item photo of a {}.',
-      });
+      const preds = await fn(msg.imageDataUrl, CANDIDATE_PROMPTS);
       const best = preds?.[0];
       const mapped = mapPromptToGarment(best?.label ?? '');
       const latencyMs = Math.round(performance.now() - t0);
