@@ -86,13 +86,15 @@ export function createDefaultPreferences(): UserPreferences {
 }
 
 export async function getPreferences(): Promise<UserPreferences> {
-  const rec = await withStore<{ key: string; value: UserPreferences } | undefined>(
+  const rec = await withStore<{ key: string; value: Partial<UserPreferences> } | undefined>(
     STORE_META,
     'readonly',
     (s) => s.get('prefs')
   );
-  if (rec?.value) return rec.value;
   const defaults = createDefaultPreferences();
+  if (rec?.value) {
+    return { ...defaults, ...rec.value };
+  }
   await savePreferences(defaults);
   return defaults;
 }

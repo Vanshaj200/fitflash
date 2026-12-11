@@ -57,6 +57,15 @@ function loadGsiScript(): Promise<void> {
   return gsiLoadPromise;
 }
 
+async function readGoogleApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const json = (await res.json()) as { error?: { message?: string } };
+    if (json?.error?.message) return json.error.message;
+  } catch {
+    // ignore non-JSON body
+  }
+  return fallback;
+}
 export function isGooglePhotosConfigured(): boolean {
   return GOOGLE_CLIENT_ID.length > 0;
 }
@@ -152,7 +161,7 @@ export async function pickClothesFromGooglePhotos(
   }
 
   if (!sessionRes.ok) {
-    throw new Error(`Could not open Google Photos (${sessionRes.status}).`);
+    throw new Error(await readGoogleApiError(sessionRes, `Could not open Google Photos (${sessionRes.status}).`));
   }
 
   const session = (await sessionRes.json()) as {
@@ -173,7 +182,7 @@ async function fetchWithSession(token: string, callbacks: PickerCallbacks): Prom
     signal: callbacks.signal,
   });
   if (!sessionRes.ok) {
-    throw new Error(`Could not open Google Photos (${sessionRes.status}).`);
+    throw new Error(await readGoogleApiError(sessionRes, `Could not open Google Photos (${sessionRes.status}).`));
   }
   const session = (await sessionRes.json()) as { id: string; pickerUri: string };
   return pollAndDownloadPicker(session, token, callbacks);

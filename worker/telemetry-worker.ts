@@ -71,31 +71,44 @@ export default {
 
     try {
       const body = (await request.json()) as IncomingBatch;
-      const events = Array.isArray(body.events) ? body.events.slice(0, 100) : [];
+      const events = Array.isArray(body?.events) ? body.events.slice(0, 100) : [];
       if (events.length === 0) {
         return Response.json({ accepted: 0 }, { status: 200, headers: CORS_HEADERS });
       }
 
-      const sanitized = events.map((ev) => ({
-        id: String(ev.id).slice(0, 64),
-        type: ev.type,
-        timestamp: Number(ev.timestamp) || Date.now(),
-        payload: {
-          anon_id: ev.payload.anon_id,
-          age_bracket: ev.payload.age_bracket,
-          style_profile: ev.payload.style_profile,
-          category: ev.payload.category,
-          layer_slot: ev.payload.layer_slot,
-          material: ev.payload.material,
-          color_family: ev.payload.color_family,
-          seasons: ev.payload.seasons,
-          occasion: ev.payload.occasion,
-          weather_bucket: ev.payload.weather_bucket,
-          temp_c: ev.payload.temp_c,
-          chosen_rank: ev.payload.chosen_rank,
-          items: ev.payload.items,
-        },
-      }));
+      const sanitized = events
+        .filter(
+          (ev): ev is NonNullable<IncomingBatch['events']>[number] =>
+            Boolean(ev) &&
+            typeof ev === 'object' &&
+            (ev.type === 'item_cataloged' || ev.type === 'outfit_chosen') &&
+            Boolean(ev.payload) &&
+            typeof ev.payload === 'object'
+        )
+        .map((ev) => ({
+          id: String(ev.id ?? '').slice(0, 64),
+          type: ev.type,
+          timestamp: Number(ev.timestamp) || Date.now(),
+          payload: {
+            anon_id: ev.payload.anon_id,
+            age_bracket: ev.payload.age_bracket,
+            style_profile: ev.payload.style_profile,
+            category: ev.payload.category,
+            layer_slot: ev.payload.layer_slot,
+            material: ev.payload.material,
+            color_family: ev.payload.color_family,
+            seasons: ev.payload.seasons,
+            occasion: ev.payload.occasion,
+            weather_bucket: ev.payload.weather_bucket,
+            temp_c: ev.payload.temp_c,
+            chosen_rank: ev.payload.chosen_rank,
+            items: ev.payload.items,
+          },
+        }));
+
+      if (sanitized.length === 0) {
+        return Response.json({ accepted: 0 }, { status: 200, headers: CORS_HEADERS });
+      }
 
       if (env.TELEMETRY_BUCKET) {
         const key = `telemetry/${new Date().toISOString().slice(0, 13)}/${crypto.randomUUID()}.json`;

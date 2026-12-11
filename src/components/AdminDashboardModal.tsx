@@ -68,10 +68,11 @@ export function AdminDashboardModal({ events, onClose, onRefreshEvents }: Props)
     const header = 'id,type,timestamp,age_bracket,style_profile,occasion,weather_bucket,details';
     const rows = events.map((ev) => {
       const p = ev.payload;
-      const details =
+      const rawDetails =
         ev.type === 'item_cataloged'
           ? `${p.category ?? ''}|${p.material ?? ''}|${p.color_family ?? ''}`
-          : JSON.stringify(p.items ?? []).replaceAll('"', '""');
+          : JSON.stringify(p.items ?? []);
+      const details = rawDetails.replace(/[\r\n]+/g, ' ').replaceAll('"', '""');
       return [
         ev.id,
         ev.type,

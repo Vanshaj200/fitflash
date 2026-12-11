@@ -100,8 +100,11 @@ export function App() {
           for (const item of pendingAi) {
             const upgraded = await reclassifyGarmentWithAI(item);
             if (upgraded) {
-              await saveGarment(upgraded);
-              setGarments((prev) => prev.map((g) => (g.id === upgraded.id ? upgraded : g)));
+              const latest = (await getAllGarments()).find((g) => g.id === upgraded.id);
+              if (latest && latest.taggedBy === 'instant-local') {
+                await saveGarment(upgraded);
+                setGarments((prev) => prev.map((g) => (g.id === upgraded.id ? upgraded : g)));
+              }
             }
           }
         })();
@@ -198,7 +201,19 @@ export function App() {
     }
   };
 
-  const runBackgroundGoogleSync = async (files: File[], startPct = 0) => {
+  const runBackgroundGoogleSync = async (
+    files: File[],
+    startPct = 0,
+    signal?: AbortSignal
+  ) => {
+    let localController: AbortController | null = null;
+    if (!signal) {
+      syncAbortRef.current?.abort();
+      localController = new AbortController();
+      syncAbortRef.current = localController;
+    }
+    const activeSignal = signal ?? localController!.signal;
+
     setSyncStatus({
       running: true,
       percent: startPct,
@@ -218,7 +233,13 @@ export function App() {
       : null;
 
     for (const file of files) {
+      if (activeSignal.aborted) {
+        return;
+      }
       const faceCheck = await matchesUserFaceOrFallback(file, refSig);
+      if (activeSignal.aborted) {
+        return;
+      }
       if (!faceCheck.accepted) {
         skipped++;
         processed++;
@@ -239,6 +260,9 @@ export function App() {
         faceCheck.croppedFile ?? file,
         prefs.styleProfile
       );
+      if (activeSignal.aborted) {
+        return;
+      }
       await saveGarment(garment);
       trackGarmentCataloged(garment, prefs);
       imported++;
@@ -258,6 +282,10 @@ export function App() {
       await new Promise((r) => setTimeout(r, 0));
     }
 
+    if (activeSignal.aborted) return;
+    if (localController && syncAbortRef.current === localController) {
+      syncAbortRef.current = null;
+    }
     setEvents(await getAllTelemetryEvents());
     setSyncStatus({
       running: false,
@@ -351,7 +379,7 @@ export function App() {
         }));
         return;
       }
-      void runBackgroundGoogleSync(files, 40);
+      void runBackgroundGoogleSync(files, 40, controller.signal);
     } catch (err) {
       setSyncStatus((prev) => ({
         ...prev,
@@ -363,7 +391,7 @@ export function App() {
         message: err instanceof Error ? err.message : 'Google Photos sync canceled.',
       }));
     } finally {
-      if (syncAbortRef.current === controller) {
+      if (syncAbortRef.current === controller && controller.signal.aborted) {
         syncAbortRef.current = null;
       }
     }

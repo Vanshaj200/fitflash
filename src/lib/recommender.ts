@@ -161,29 +161,57 @@ export function recommendTop3Outfits(input: RecommendInput): RecommendResult {
   const onePieces = eligible.filter((g) => g.layer === 'one_piece').sort(byScoreDesc).slice(0, 6);
   const footwear = eligible.filter((g) => g.layer === 'footwear').sort(byScoreDesc).slice(0, 5);
 
+  const anchorItem = anchorGarmentId ? eligible.find((g) => g.id === anchorGarmentId) : undefined;
+  const ensureAnchored = (list: Garment[], slot: Garment['layer']) => {
+    if (anchorItem && anchorItem.layer === slot && !list.some((g) => g.id === anchorItem.id)) {
+      return [anchorItem, ...list];
+    }
+    return list;
+  };
+
+  const finalTops = ensureAnchored(tops.length > 0 ? tops : mids, tops.length > 0 ? 'base_top' : 'mid_layer');
+  const finalMids = ensureAnchored(mids, 'mid_layer');
+  const finalOuters = ensureAnchored(outers, 'outerwear');
+  const finalBottoms = ensureAnchored(bottoms, 'bottom');
+  const finalOnePieces = ensureAnchored(onePieces, 'one_piece');
+  const finalFootwear = ensureAnchored(footwear, 'footwear');
+
   const candidates: { items: Garment[]; score: number; coreKey: string }[] = [];
 
   const needOuter = season === 'winter' || season === 'rainy' || weather.apparentTempC <= 17;
   const allowOuter = season !== 'summer';
 
-  const outerOptions: (Garment | null)[] = needOuter
-    ? [...outers, null]
+  const baseOuterOptions: (Garment | null)[] = needOuter
+    ? [...finalOuters, null]
     : allowOuter
-    ? [null, ...outers.slice(0, 2)]
+    ? [null, ...finalOuters.slice(0, 2)]
     : [null];
 
-  const shoeOptions: (Garment | null)[] = footwear.length > 0 ? footwear : [null];
+  const outerOptions: (Garment | null)[] =
+    anchorItem?.layer === 'outerwear' && !baseOuterOptions.some((o) => o?.id === anchorItem.id)
+      ? [anchorItem, ...baseOuterOptions]
+      : baseOuterOptions;
 
-  // Template A: Layered Separates (base_top + optional mid_layer + optional outerwear + bottom + shoe)
-  for (const top of tops) {
-    for (const bottom of bottoms) {
+  const baseShoeOptions: (Garment | null)[] =
+    finalFootwear.length > 0 ? finalFootwear.slice(0, 2) : [null];
+  const shoeOptions: (Garment | null)[] =
+    anchorItem?.layer === 'footwear' && !baseShoeOptions.some((s) => s?.id === anchorItem.id)
+      ? [anchorItem]
+      : baseShoeOptions;
+
+  // Template A: Layered Separates (base_top/sweater + optional mid_layer + optional outerwear + bottom + shoe)
+  for (const top of finalTops) {
+    for (const bottom of finalBottoms) {
       for (const outer of outerOptions) {
-        // Add optional mid layer in winter when no outer or light outer
         const midChoices: (Garment | null)[] =
-          season === 'winter' && mids.length > 0 ? [mids[0], null] : [null];
+          anchorItem?.layer === 'mid_layer' && top.id !== anchorItem.id
+            ? [anchorItem]
+            : season === 'winter' && finalMids.length > 0 && top.id !== finalMids[0].id
+            ? [finalMids[0], null]
+            : [null];
 
         for (const mid of midChoices) {
-          for (const shoe of shoeOptions.slice(0, 2)) {
+          for (const shoe of shoeOptions) {
             const items = [top, mid, outer, bottom, shoe].filter((x): x is Garment => x !== null);
             if (anchorGarmentId && !items.some((i) => i.id === anchorGarmentId)) {
               continue;
@@ -195,7 +223,7 @@ export function recommendTop3Outfits(input: RecommendInput): RecommendResult {
 
             if (season === 'winter' && outer) total += 18;
             if (season === 'winter' && !outer && !mid) total -= 15;
-            if (season === 'summer' && outer) total -= 25;
+            if (season === 'summer' && outer && anchorItem?.layer !== 'outerwear') total -= 25;
             if (season === 'rainy' && outer?.waterResistant) total += 18;
 
             candidates.push({
@@ -210,9 +238,9 @@ export function recommendTop3Outfits(input: RecommendInput): RecommendResult {
   }
 
   // Template B: One-Piece Outfits (womenswear / unisex)
-  for (const piece of onePieces) {
+  for (const piece of finalOnePieces) {
     for (const outer of outerOptions) {
-      for (const shoe of shoeOptions.slice(0, 2)) {
+      for (const shoe of shoeOptions) {
         const items = [piece, outer, shoe].filter((x): x is Garment => x !== null);
         if (anchorGarmentId && !items.some((i) => i.id === anchorGarmentId)) {
           continue;

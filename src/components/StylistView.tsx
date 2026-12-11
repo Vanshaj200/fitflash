@@ -90,6 +90,19 @@ export function StylistView({
   const [pickedOutfitKey, setPickedOutfitKey] = useState<string | null>(null);
   const [showSeasonPicker, setShowSeasonPicker] = useState(false);
 
+  const profileGarments = useMemo(
+    () =>
+      styleProfile === 'unisex'
+        ? garments
+        : garments.filter((g) => g.styleProfile === 'unisex' || g.styleProfile === styleProfile),
+    [garments, styleProfile]
+  );
+
+  const effectiveAnchorId = useMemo(
+    () => (anchorId && profileGarments.some((g) => g.id === anchorId) ? anchorId : undefined),
+    [anchorId, profileGarments]
+  );
+
   const { recommendations } = useMemo(
     () =>
       recommendTop3Outfits({
@@ -98,10 +111,10 @@ export function StylistView({
         occasion,
         vibe,
         styleProfile,
-        anchorGarmentId: anchorId,
+        anchorGarmentId: effectiveAnchorId,
         preferenceText,
       }),
-    [garments, weather, occasion, vibe, styleProfile, anchorId, preferenceText]
+    [garments, weather, occasion, vibe, styleProfile, effectiveAnchorId, preferenceText]
   );
 
   const handlePick = (outfit: OutfitRecommendation) => {
@@ -210,7 +223,7 @@ export function StylistView({
               <span className="text-xs font-medium text-stone-500">
                 Want to wear a specific piece? Tap it:
               </span>
-              {anchorId && (
+              {effectiveAnchorId && (
                 <button
                   onClick={() => setAnchorId(undefined)}
                   className="text-xs font-semibold text-[#D95D39]"
@@ -220,12 +233,12 @@ export function StylistView({
               )}
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {garments.slice(0, 12).map((g) => (
+              {profileGarments.map((g) => (
                 <button
                   key={g.id}
                   onClick={() => setAnchorId((prev) => (prev === g.id ? undefined : g.id))}
                   className={`shrink-0 flex items-center gap-2 rounded-2xl px-2.5 py-1.5 border text-xs font-medium transition ${
-                    anchorId === g.id
+                    effectiveAnchorId === g.id
                       ? 'border-[#D95D39] bg-orange-50 text-[#B84523]'
                       : 'border-stone-200 bg-stone-50 text-stone-700'
                   }`}
@@ -291,8 +304,8 @@ export function StylistView({
               </p>
               <p className="text-xs text-stone-500">
                 Currently matched for this profile:{' '}
-                {garments.filter((g) => g.layer === 'base_top').length} Tops,{' '}
-                {garments.filter((g) => g.layer === 'bottom').length} Bottoms. Check My Closet to adjust an item&apos;s Type if needed.
+                {profileGarments.filter((g) => g.layer === 'base_top' || g.layer === 'mid_layer').length} Tops,{' '}
+                {profileGarments.filter((g) => g.layer === 'bottom').length} Bottoms. Check My Closet to adjust an item&apos;s Type if needed.
               </p>
             </div>
           ) : (
