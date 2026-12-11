@@ -78,6 +78,18 @@ class OnDeviceTaggerService {
       }
     };
 
+    worker.onerror = () => {
+      for (const [id, entry] of this.pending.entries()) {
+        this.pending.delete(id);
+        entry.reject(new Error('Classification worker unavailable'));
+      }
+      this.emit({
+        state: 'fallback',
+        progress: 100,
+        detail: 'Instant local mode active',
+      });
+    };
+
     this.worker = worker;
     return worker;
   }
@@ -351,7 +363,12 @@ export function resolveClassificationWithSilhouette(
   hasStrongBottomSilhouette: boolean
 ): Omit<WorkerClassificationResult, 'backend' | 'latencyMs'> {
   const conf = workerRes.confidence ?? 0;
-  if (hasStrongBottomSilhouette && workerRes.layer !== 'bottom' && conf < 0.45) {
+  if (
+    hasStrongBottomSilhouette &&
+    workerRes.layer !== 'bottom' &&
+    workerRes.layer !== 'outerwear' &&
+    conf < 0.3
+  ) {
     return {
       category: 'trousers',
       layer: 'bottom',
@@ -379,10 +396,9 @@ async function detectBottomFromDataUrl(dataUrl: string): Promise<boolean> {
       return false;
     }
     ctx.drawImage(bitmap, 0, 0);
-    const ratio = bitmap.height / Math.max(1, bitmap.width);
     const imgData = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
     bitmap.close();
-    return ratio > 1.2 || detectBottomSilhouetteHint(imgData, canvas.width, canvas.height);
+    return detectBottomSilhouetteHint(imgData, canvas.width, canvas.height);
   } catch {
     return false;
   }
@@ -398,10 +414,7 @@ export async function reclassifyGarmentWithAI(garment: Garment): Promise<Garment
       taggerService.classifyWithWorker(garment.imageDataUrl),
       detectBottomFromDataUrl(garment.imageDataUrl),
     ]);
-    const resolved = resolveClassificationWithSilhouette(
-      res,
-      strongBottom || garment.layer === 'bottom'
-    );
+    const resolved = resolveClassificationWithSilhouette(res, strongBottom);
     const name = `${garment.colorName} ${capitalize(resolved.material)} ${capitalize(resolved.category)}`;
     return {
       ...garment,
@@ -458,9 +471,7 @@ export async function processAndTagPhoto(
     taggerService.initModel();
   }
 
-  const strongBottomHint =
-    targetH / Math.max(1, targetW) > 1.2 ||
-    detectBottomSilhouetteHint(imgData.data, targetW, targetH);
+  const strongBottomHint = detectBottomSilhouetteHint(imgData.data, targetW, targetH);
 
   if (taggerService.isModelReady()) {
     try {

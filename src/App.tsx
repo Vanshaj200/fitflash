@@ -63,7 +63,28 @@ async function compressSelfieToDataUrl(file: File): Promise<string> {
 export function App() {
   const globalUploadRef = useRef<HTMLInputElement>(null);
   const syncAbortRef = useRef<AbortController | null>(null);
-  const upgradeRanRef = useRef(false);
+  const upgradingRef = useRef(false);
+
+  const upgradePendingGarmentsWithAI = async () => {
+    if (upgradingRef.current || !taggerService.isModelReady()) return;
+    upgradingRef.current = true;
+    try {
+      const all = await getAllGarments();
+      const pendingAi = all.filter((g) => g.taggedBy === 'instant-local');
+      for (const item of pendingAi) {
+        const upgraded = await reclassifyGarmentWithAI(item);
+        if (upgraded) {
+          const latest = (await getAllGarments()).find((g) => g.id === upgraded.id);
+          if (latest && latest.taggedBy === 'instant-local') {
+            await saveGarment(upgraded);
+            setGarments((prev) => prev.map((g) => (g.id === upgraded.id ? upgraded : g)));
+          }
+        }
+      }
+    } finally {
+      upgradingRef.current = false;
+    }
+  };
 
   const [tab, setTab] = useState<Tab>('today');
   const [garments, setGarments] = useState<Garment[]>([]);
@@ -92,22 +113,8 @@ export function App() {
   useEffect(() => {
     const unsub = taggerService.subscribe((status) => {
       setModelStatus(status);
-      if (status.state === 'ready' && !upgradeRanRef.current) {
-        upgradeRanRef.current = true;
-        void (async () => {
-          const all = await getAllGarments();
-          const pendingAi = all.filter((g) => g.taggedBy === 'instant-local');
-          for (const item of pendingAi) {
-            const upgraded = await reclassifyGarmentWithAI(item);
-            if (upgraded) {
-              const latest = (await getAllGarments()).find((g) => g.id === upgraded.id);
-              if (latest && latest.taggedBy === 'instant-local') {
-                await saveGarment(upgraded);
-                setGarments((prev) => prev.map((g) => (g.id === upgraded.id ? upgraded : g)));
-              }
-            }
-          }
-        })();
+      if (status.state === 'ready') {
+        void upgradePendingGarmentsWithAI();
       }
     });
 
@@ -196,6 +203,9 @@ export function App() {
       setGarments((prev) => [...created.reverse(), ...prev]);
       setTab('closet');
       setEvents(await getAllTelemetryEvents());
+      if (taggerService.isModelReady() && created.some((g) => g.taggedBy === 'instant-local')) {
+        void upgradePendingGarmentsWithAI();
+      }
     } finally {
       setIsTagging(false);
     }
@@ -287,6 +297,9 @@ export function App() {
       syncAbortRef.current = null;
     }
     setEvents(await getAllTelemetryEvents());
+    if (taggerService.isModelReady()) {
+      void upgradePendingGarmentsWithAI();
+    }
     setSyncStatus({
       running: false,
       percent: 100,

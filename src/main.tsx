@@ -5,8 +5,9 @@ import App from './App';
 
 if ('serviceWorker' in navigator) {
   let reloading = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!reloading) {
+    if (hadController && !reloading) {
       reloading = true;
       window.location.reload();
     }

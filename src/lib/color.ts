@@ -50,7 +50,7 @@ export function classifyRgb(r: number, g: number, b: number): {
   if (chroma <= 18) {
     if (brightness < 65) {
       best = COLOR_PALETTE[0];
-    } else if (brightness > 185) {
+    } else if (brightness >= 192) {
       best = COLOR_PALETTE[1];
     } else {
       best = COLOR_PALETTE[2];
@@ -94,30 +94,26 @@ export function extractDominantColorFromImageData(
     return { hex: '#334155', colorName: 'Slate Gray', colorFamily: 'gray' };
   }
 
-  // Estimate background RGB from the 4 outer corners
+  // Sample all 4 outer corners individually so light studio walls & shaded floors both reject cleanly.
   const corners = [
     [1, 1],
     [width - 2, 1],
     [1, height - 2],
     [width - 2, height - 2],
   ];
-  let bgR = 0;
-  let bgG = 0;
-  let bgB = 0;
-  for (const [cx, cy] of corners) {
+  const cornerColors = corners.map(([cx, cy]) => {
     const idx = (cy * width + cx) * 4;
-    bgR += data[idx];
-    bgG += data[idx + 1];
-    bgB += data[idx + 2];
-  }
-  bgR /= 4;
-  bgG /= 4;
-  bgB /= 4;
+    return [data[idx], data[idx + 1], data[idx + 2]] as const;
+  });
 
   const xStart = Math.floor(width * 0.18);
   const xEnd = Math.floor(width * 0.82);
   const yStart = Math.floor(height * 0.15);
   const yEnd = Math.floor(height * 0.85);
+  const coreXStart = Math.floor(width * 0.28);
+  const coreXEnd = Math.floor(width * 0.72);
+  const coreYStart = Math.floor(height * 0.35);
+  const coreYEnd = Math.floor(height * 0.8);
 
   const fgBuckets = new Map<string, { count: number; r: number; g: number; b: number }>();
   const allBuckets = new Map<string, { count: number; r: number; g: number; b: number }>();
@@ -128,14 +124,15 @@ export function extractDominantColorFromImageData(
     map: Map<string, { count: number; r: number; g: number; b: number }>,
     r: number,
     g: number,
-    b: number
+    b: number,
+    weight: number
   ) => {
     const key = `${r >> 5}-${g >> 5}-${b >> 5}`;
     const entry = map.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
-    entry.count += 1;
-    entry.r += r;
-    entry.g += g;
-    entry.b += b;
+    entry.count += weight;
+    entry.r += r * weight;
+    entry.g += g * weight;
+    entry.b += b * weight;
     map.set(key, entry);
   };
 
@@ -146,12 +143,19 @@ export function extractDominantColorFromImageData(
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
-      addSample(allBuckets, r, g, b);
+      const inCore = x >= coreXStart && x <= coreXEnd && y >= coreYStart && y <= coreYEnd;
+      const weight = inCore ? 3 : 1;
+
+      addSample(allBuckets, r, g, b, weight);
       allCount++;
 
-      const bgDiff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
-      if (bgDiff > 25) {
-        addSample(fgBuckets, r, g, b);
+      let minCornerDiff = Infinity;
+      for (const [cr, cg, cb] of cornerColors) {
+        const diff = Math.abs(r - cr) + Math.abs(g - cg) + Math.abs(b - cb);
+        if (diff < minCornerDiff) minCornerDiff = diff;
+      }
+      if (minCornerDiff > 25) {
+        addSample(fgBuckets, r, g, b, weight);
         fgCount++;
       }
     }

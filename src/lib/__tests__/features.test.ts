@@ -159,6 +159,41 @@ describe('FitFlash Full Feature & Edge Case Suite', () => {
     );
     expect(resolved.layer).toBe('bottom');
     expect(resolved.category).toBe('trousers');
+
+    // Does not override 0.41-0.44 confidence coat or dress shirt on portrait photos
+    const coatResolved = resolveClassificationWithSilhouette(
+      {
+        category: 'jacket',
+        layer: 'outerwear',
+        material: 'wool',
+        warmth: 3,
+        waterResistant: false,
+        seasons: ['winter'],
+        occasions: ['work'],
+        confidence: 0.41,
+        backend: 'onnx-wasm',
+        latencyMs: 120,
+      },
+      true
+    );
+    expect(coatResolved.layer).toBe('outerwear');
+
+    const shirtResolved = resolveClassificationWithSilhouette(
+      {
+        category: 'shirt',
+        layer: 'base_top',
+        material: 'cotton',
+        warmth: 1,
+        waterResistant: false,
+        seasons: ['summer', 'spring'],
+        occasions: ['work'],
+        confidence: 0.42,
+        backend: 'onnx-wasm',
+        latencyMs: 120,
+      },
+      true
+    );
+    expect(shirtResolved.layer).toBe('base_top');
   });
 
   it('distinguishes solid shirt silhouette from split-leg pants silhouette', () => {
@@ -312,5 +347,41 @@ describe('FitFlash Full Feature & Edge Case Suite', () => {
     }
     const color = extractDominantColorFromImageData(data, w, h);
     expect(color.colorFamily).toBe('beige');
+  });
+
+  it('extracts Crisp White on a lower-center tee over a mottled concrete wall and Slate Gray over shaded white corners', () => {
+    const w = 120;
+    const h = 160;
+    const wallData = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const inTee = y >= 72 && y < 140 && x >= 36 && x < 84;
+        // Mottled concrete wall: darker in corners (75), lighter patches upper-center (125)
+        const wallVal = y < 65 && x > 25 && x < 95 ? 125 : 75;
+        wallData[idx] = inTee ? 215 : wallVal;
+        wallData[idx + 1] = inTee ? 217 : wallVal;
+        wallData[idx + 2] = inTee ? 222 : wallVal;
+        wallData[idx + 3] = 255;
+      }
+    }
+    expect(extractDominantColorFromImageData(wallData, w, h).colorFamily).toBe('white');
+
+    const chinosData = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const inWaist = y >= 20 && y < 65 && x >= 38 && x < 82;
+        const inLegs = y >= 65 && y < 140 && ((x >= 36 && x < 56) || (x >= 64 && x < 84));
+        const fg = inWaist || inLegs;
+        // Top corners 245 (wall), bottom corners 218 (shaded floor), gray chinos 144
+        const bgVal = y > 110 ? 218 : 245;
+        chinosData[idx] = fg ? 144 : bgVal;
+        chinosData[idx + 1] = fg ? 145 : bgVal;
+        chinosData[idx + 2] = fg ? 148 : bgVal - 6;
+        chinosData[idx + 3] = 255;
+      }
+    }
+    expect(extractDominantColorFromImageData(chinosData, w, h).colorFamily).toBe('gray');
   });
 });

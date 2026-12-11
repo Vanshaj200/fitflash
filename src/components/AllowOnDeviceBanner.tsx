@@ -46,12 +46,28 @@ export function AllowOnDeviceBanner({
     const ageLabel = AGE_BRACKETS.find((a) => a.id === prefs.ageBracket)?.label ?? prefs.ageBracket;
     return (
       <div className="flex items-center justify-between rounded-2xl bg-white border border-stone-200/90 px-4 py-2.5 shadow-xs">
-        <div className="flex items-center gap-2 text-sm text-stone-700">
+        <div className="flex items-center gap-2 text-sm text-stone-700 min-w-0">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
+          <span className="truncate">
             Dressing <strong className="font-semibold text-stone-900">{profileLabel}</strong> · Age{' '}
             <strong className="font-semibold text-stone-900">{ageLabel}</strong>
           </span>
+          {modelStatus.state === 'ready' && (
+            <span
+              title={modelStatus.detail || 'On-device AI Ready'}
+              className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+            >
+              AI Ready
+            </span>
+          )}
+          {modelStatus.state === 'downloading' && (
+            <span
+              title={modelStatus.detail || 'Loading AI model'}
+              className="shrink-0 rounded-full bg-orange-50 border border-orange-200 px-2 py-0.5 text-[10px] font-semibold text-[#D95D39]"
+            >
+              AI {modelStatus.progress}%
+            </span>
+          )}
         </div>
         <button
           onClick={() => onToggleOpen(true)}
