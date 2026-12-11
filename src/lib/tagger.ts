@@ -343,23 +343,76 @@ function capitalize(str: string): string {
 }
 
 /**
+ * Guard against low-confidence CLIP overrides when deterministic shape/leg-gap cues
+ * strongly indicate a bottom garment (e.g., flat-lay trousers/jeans).
+ */
+export function resolveClassificationWithSilhouette(
+  workerRes: WorkerClassificationResult,
+  hasStrongBottomSilhouette: boolean
+): Omit<WorkerClassificationResult, 'backend' | 'latencyMs'> {
+  const conf = workerRes.confidence ?? 0;
+  if (hasStrongBottomSilhouette && workerRes.layer !== 'bottom' && conf < 0.45) {
+    return {
+      category: 'trousers',
+      layer: 'bottom',
+      material: 'cotton',
+      warmth: 2,
+      waterResistant: false,
+      seasons: ['winter', 'spring', 'summer', 'rainy'],
+      occasions: ['casual', 'work', 'date'],
+    };
+  }
+  return workerRes;
+}
+
+async function detectBottomFromDataUrl(dataUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close();
+      return false;
+    }
+    ctx.drawImage(bitmap, 0, 0);
+    const ratio = bitmap.height / Math.max(1, bitmap.width);
+    const imgData = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    bitmap.close();
+    return ratio > 1.2 || detectBottomSilhouetteHint(imgData, canvas.width, canvas.height);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Re-classify an existing garment using the CLIP worker once the model finishes loading.
  */
 export async function reclassifyGarmentWithAI(garment: Garment): Promise<Garment | null> {
   if (!taggerService.isModelReady()) return null;
   try {
-    const res = await taggerService.classifyWithWorker(garment.imageDataUrl);
-    const name = `${garment.colorName} ${capitalize(res.material)} ${capitalize(res.category)}`;
+    const [res, strongBottom] = await Promise.all([
+      taggerService.classifyWithWorker(garment.imageDataUrl),
+      detectBottomFromDataUrl(garment.imageDataUrl),
+    ]);
+    const resolved = resolveClassificationWithSilhouette(
+      res,
+      strongBottom || garment.layer === 'bottom'
+    );
+    const name = `${garment.colorName} ${capitalize(resolved.material)} ${capitalize(resolved.category)}`;
     return {
       ...garment,
       name,
-      layer: res.layer,
-      category: res.category,
-      material: res.material,
-      warmth: res.warmth,
-      waterResistant: res.waterResistant,
-      seasons: res.seasons,
-      occasions: res.occasions,
+      layer: resolved.layer,
+      category: resolved.category,
+      material: resolved.material,
+      warmth: resolved.warmth,
+      waterResistant: resolved.waterResistant,
+      seasons: resolved.seasons,
+      occasions: resolved.occasions,
       taggedBy: res.backend,
       tagLatencyMs: res.latencyMs,
     };
@@ -405,10 +458,14 @@ export async function processAndTagPhoto(
     taggerService.initModel();
   }
 
+  const strongBottomHint =
+    targetH / Math.max(1, targetW) > 1.2 ||
+    detectBottomSilhouetteHint(imgData.data, targetW, targetH);
+
   if (taggerService.isModelReady()) {
     try {
       const workerRes = await taggerService.classifyWithWorker(imageDataUrl);
-      classification = workerRes;
+      classification = resolveClassificationWithSilhouette(workerRes, strongBottomHint);
       taggedBy = workerRes.backend;
     } catch {
       classification = heuristicFromFileAndShape(file.name, targetW, targetH, imgData.data);

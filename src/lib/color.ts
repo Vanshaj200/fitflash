@@ -62,41 +62,103 @@ export function classifyRgb(r: number, g: number, b: number): {
 }
 
 /**
- * Sample the central 50% of an image (where the garment sits, ignoring edges/background)
- * to extract dominant garment color in <5 ms.
+ * Sample foreground garment pixels using corner-background rejection and
+ * dominant color-bucket voting (avoids averaging black pants + white background into green/gray).
  */
 export function extractDominantColorFromImageData(
   data: Uint8ClampedArray,
   width: number,
   height: number
 ): { hex: string; colorName: string; colorFamily: ColorFamily } {
-  const xStart = Math.floor(width * 0.25);
-  const xEnd = Math.floor(width * 0.75);
-  const yStart = Math.floor(height * 0.25);
-  const yEnd = Math.floor(height * 0.75);
+  if (width < 4 || height < 4) {
+    return { hex: '#334155', colorName: 'Slate Gray', colorFamily: 'gray' };
+  }
 
-  let rSum = 0;
-  let gSum = 0;
-  let bSum = 0;
-  let count = 0;
+  // Estimate background RGB from the 4 outer corners
+  const corners = [
+    [1, 1],
+    [width - 2, 1],
+    [1, height - 2],
+    [width - 2, height - 2],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const idx = (cy * width + cx) * 4;
+    bgR += data[idx];
+    bgG += data[idx + 1];
+    bgB += data[idx + 2];
+  }
+  bgR /= 4;
+  bgG /= 4;
+  bgB /= 4;
+
+  const xStart = Math.floor(width * 0.18);
+  const xEnd = Math.floor(width * 0.82);
+  const yStart = Math.floor(height * 0.15);
+  const yEnd = Math.floor(height * 0.85);
+
+  const fgBuckets = new Map<string, { count: number; r: number; g: number; b: number }>();
+  const allBuckets = new Map<string, { count: number; r: number; g: number; b: number }>();
+  let fgCount = 0;
+  let allCount = 0;
+
+  const addSample = (
+    map: Map<string, { count: number; r: number; g: number; b: number }>,
+    r: number,
+    g: number,
+    b: number
+  ) => {
+    const key = `${r >> 5}-${g >> 5}-${b >> 5}`;
+    const entry = map.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
+    entry.count += 1;
+    entry.r += r;
+    entry.g += g;
+    entry.b += b;
+    map.set(key, entry);
+  };
 
   for (let y = yStart; y < yEnd; y += 2) {
     for (let x = xStart; x < xEnd; x += 2) {
       const idx = (y * width + x) * 4;
-      const a = data[idx + 3];
-      if (a < 128) continue;
-      rSum += data[idx];
-      gSum += data[idx + 1];
-      bSum += data[idx + 2];
-      count++;
+      if (data[idx + 3] < 128) continue;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      addSample(allBuckets, r, g, b);
+      allCount++;
+
+      const bgDiff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+      if (bgDiff > 45) {
+        addSample(fgBuckets, r, g, b);
+        fgCount++;
+      }
     }
   }
 
-  if (count === 0) {
+  if (allCount === 0) {
     return { hex: '#334155', colorName: 'Slate Gray', colorFamily: 'gray' };
   }
 
-  return classifyRgb(rSum / count, gSum / count, bSum / count);
+  // Use foreground-only histogram when enough foreground pixels exist (>8%); else full center
+  const targetBuckets = fgCount >= Math.max(12, allCount * 0.08) ? fgBuckets : allBuckets;
+  let topBucket: { count: number; r: number; g: number; b: number } | null = null;
+  for (const b of targetBuckets.values()) {
+    if (!topBucket || b.count > topBucket.count) {
+      topBucket = b;
+    }
+  }
+
+  if (!topBucket) {
+    return { hex: '#334155', colorName: 'Slate Gray', colorFamily: 'gray' };
+  }
+
+  return classifyRgb(
+    topBucket.r / topBucket.count,
+    topBucket.g / topBucket.count,
+    topBucket.b / topBucket.count
+  );
 }
 
 /** Score color harmony across an outfit's garments (0 to 25 points). */
@@ -105,14 +167,12 @@ export function scoreColorHarmony(families: ColorFamily[]): number {
   const unique = Array.from(new Set(families));
   const nonNeutrals = unique.filter((f) => !NEUTRAL_FAMILIES.has(f));
 
-  // Classic: all neutrals, or 1 accent + neutrals
   if (nonNeutrals.length === 0) {
-    return unique.length >= 2 ? 22 : 16; // Slight boost for tonal contrast over monochrome
+    return unique.length >= 2 ? 22 : 16;
   }
   if (nonNeutrals.length === 1) {
     return 25;
   }
-  // Complementary pairs that work well
   const pair = new Set(nonNeutrals);
   if (
     nonNeutrals.length === 2 &&
@@ -123,6 +183,5 @@ export function scoreColorHarmony(families: ColorFamily[]): number {
   ) {
     return 18;
   }
-  // Too many clashing brights
   return Math.max(4, 15 - nonNeutrals.length * 4);
 }

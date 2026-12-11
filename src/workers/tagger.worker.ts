@@ -30,7 +30,7 @@ const CLOTHING_CANDIDATES: {
   result: Omit<WorkerClassificationResult, 'backend' | 'latencyMs' | 'confidence' | 'rawLabel'>;
 }[] = [
   {
-    prompt: 'a t-shirt or polo shirt',
+    prompt: 'upper body t-shirt or polo shirt',
     result: {
       category: 't-shirt',
       layer: 'base_top',
@@ -42,7 +42,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'a button-up dress shirt or blouse',
+    prompt: 'button-up collared dress shirt or blouse',
     result: {
       category: 'shirt',
       layer: 'base_top',
@@ -54,7 +54,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'a sweater, hoodie, sweatshirt, or cardigan',
+    prompt: 'knit sweater, hoodie, or cardigan',
     result: {
       category: 'sweater',
       layer: 'mid_layer',
@@ -66,7 +66,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'a jacket, blazer, or winter coat',
+    prompt: 'jacket, blazer, or winter coat',
     result: {
       category: 'jacket',
       layer: 'outerwear',
@@ -78,7 +78,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'a rain jacket or trench coat',
+    prompt: 'raincoat or trench coat',
     result: {
       category: 'rain jacket',
       layer: 'outerwear',
@@ -90,7 +90,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'denim jeans',
+    prompt: 'pair of denim jeans',
     result: {
       category: 'jeans',
       layer: 'bottom',
@@ -102,7 +102,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'pants, trousers, chinos, or joggers',
+    prompt: 'pair of trousers, pants, chinos, or sweatpants',
     result: {
       category: 'trousers',
       layer: 'bottom',
@@ -114,7 +114,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'shorts or a skirt',
+    prompt: 'pair of shorts or skirt',
     result: {
       category: 'shorts',
       layer: 'bottom',
@@ -126,7 +126,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'a dress or jumpsuit',
+    prompt: 'full length dress or jumpsuit',
     result: {
       category: 'dress',
       layer: 'one_piece',
@@ -138,7 +138,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'sneakers, shoes, or sandals',
+    prompt: 'pair of sneakers or running shoes',
     result: {
       category: 'sneakers',
       layer: 'footwear',
@@ -150,7 +150,7 @@ const CLOTHING_CANDIDATES: {
     },
   },
   {
-    prompt: 'leather boots or winter boots',
+    prompt: 'pair of leather boots',
     result: {
       category: 'boots',
       layer: 'footwear',
@@ -249,7 +249,7 @@ self.onmessage = async (event: MessageEvent) => {
         self.postMessage({ type: 'progress', progress, status });
       });
       const preds = await fn(msg.imageDataUrl, CANDIDATE_PROMPTS, {
-        hypothesis_template: 'A clear clothing photo of {}.',
+        hypothesis_template: 'A clothing item photo of a {}.',
       });
       const best = preds?.[0];
       const mapped = mapPromptToGarment(best?.label ?? '');

@@ -3,7 +3,7 @@ import { recommendTop3Outfits } from '../recommender';
 import { buildSampleWardrobe } from '../sampleWardrobe';
 import { createFallbackWeather, wmoCodeToLabel } from '../weather';
 import { extractDominantColorFromImageData } from '../color';
-import { detectBottomSilhouetteHint } from '../tagger';
+import { detectBottomSilhouetteHint, resolveClassificationWithSilhouette } from '../tagger';
 import { computeOutfitCropBox } from '../faceFilter';
 import worker from '../../../worker/telemetry-worker';
 import type { Garment } from '../../types';
@@ -119,6 +119,46 @@ describe('FitFlash Full Feature & Edge Case Suite', () => {
     }
     const color = extractDominantColorFromImageData(data, w, h);
     expect(color.colorFamily).toBe('red');
+  });
+
+  it('extracts Charcoal Black on dark pants over white background without olive drift', () => {
+    const w = 128;
+    const h = 160;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const inWaist = y >= 16 && y < 64 && x >= 36 && x < 92;
+        const inLegs = y >= 64 && y < 144 && ((x >= 34 && x < 56) || (x >= 72 && x < 94));
+        const fg = inWaist || inLegs;
+        data[idx] = fg ? 28 : 245;
+        data[idx + 1] = fg ? 28 : 245;
+        data[idx + 2] = fg ? 32 : 245;
+        data[idx + 3] = 255;
+      }
+    }
+    const color = extractDominantColorFromImageData(data, w, h);
+    expect(color.colorFamily).toBe('black');
+  });
+
+  it('preserves strong bottom silhouette when CLIP confidence is low', () => {
+    const resolved = resolveClassificationWithSilhouette(
+      {
+        category: 't-shirt',
+        layer: 'base_top',
+        material: 'cotton',
+        warmth: 1,
+        waterResistant: false,
+        seasons: ['summer'],
+        occasions: ['casual'],
+        confidence: 0.22,
+        backend: 'onnx-webgpu',
+        latencyMs: 50,
+      },
+      true
+    );
+    expect(resolved.layer).toBe('bottom');
+    expect(resolved.category).toBe('trousers');
   });
 
   it('distinguishes solid shirt silhouette from split-leg pants silhouette', () => {
